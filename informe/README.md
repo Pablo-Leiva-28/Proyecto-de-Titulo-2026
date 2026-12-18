@@ -1,14 +1,16 @@
 # Informe final
 
-Versión vigente: **v27** (18 de diciembre de 2026).
+Versión vigente: **Informe final Pablo Leiva** (18 de diciembre de 2026). Es el v27 editado, con el PDF regenerado desde ese Word.
 
-- Word: [Revision-final-20261218_v27.docx](Revision-final-20261218_v27.docx)
-- PDF: [Revision-final-20261218_v27.pdf](Revision-final-20261218_v27.pdf)
+- Word: [Informe final Pablo Leiva.docx](Informe%20final%20Pablo%20Leiva.docx)
+- PDF: [Informe final Pablo Leiva.pdf](Informe%20final%20Pablo%20Leiva.pdf)
 
-El Word v27 se actualizó el 18-12-2026 a las 18:46 (hora de Chile). El PDF v27 se exportó de ese Word a las 18:48.
+El Word se actualizó el 18-12-2026 a las 18:46 (hora de Chile). El PDF se exportó de ese Word a las 18:48.
 
 Versiones anteriores que se conservan:
 
+- v27 Word: [Revision-final-20261218_v27.docx](Revision-final-20261218_v27.docx)
+- v27 PDF: [Revision-final-20261218_v27.pdf](Revision-final-20261218_v27.pdf)
 - v26 Word: [Revision-final-20261218_v26.docx](Revision-final-20261218_v26.docx)
 - v26 PDF: [Revision-final-20261218_v26.pdf](Revision-final-20261218_v26.pdf)
 - v25 Word: [Revision-final-20261218_v25.docx](Revision-final-20261218_v25.docx)
