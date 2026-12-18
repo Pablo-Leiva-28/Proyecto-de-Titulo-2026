@@ -103,4 +103,4 @@ Los `.pdsprj` de `pcb/proteus/` se abren con Proteus. Las hojas PDF A/B/C y las 
 
 ## Informe
 
-El informe vigente es el v27: `informe/Revision-final-20261218_v27.docx`. El PDF v27 de la carpeta es anterior al Word actualizado. El v22, el v23, el v25 y el v26 siguen en la misma carpeta.
+El informe vigente es el v27: `informe/Revision-final-20261218_v27.docx` y `informe/Revision-final-20261218_v27.pdf`. El v22, el v23, el v25 y el v26 siguen en la misma carpeta.

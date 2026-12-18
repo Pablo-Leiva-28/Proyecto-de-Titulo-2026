@@ -5,7 +5,7 @@ Versión vigente: **v27** (18 de diciembre de 2026).
 - Word: [Revision-final-20261218_v27.docx](Revision-final-20261218_v27.docx)
 - PDF: [Revision-final-20261218_v27.pdf](Revision-final-20261218_v27.pdf)
 
-El Word v27 se actualizó el 18-12-2026 a las 18:46 (hora de Chile). El PDF v27 que está en esta carpeta es de las 18:19 y no incluye ese cambio. No se generó un PDF nuevo.
+El Word v27 se actualizó el 18-12-2026 a las 18:46 (hora de Chile). El PDF v27 se exportó de ese Word a las 18:48.
 
 Versiones anteriores que se conservan:
 
