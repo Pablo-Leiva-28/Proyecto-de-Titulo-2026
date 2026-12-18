@@ -1,0 +1,14 @@
+[wokwi]
+version = 1
+# Compilar antes con: pio run
+firmware = '.pio/build/esp32/firmware.bin'
+elf = '.pio/build/esp32/firmware.elf'
+rfc2217ServerPort = 4000
+
+[[chip]]
+name = 'sht30'
+binary = 'chips/sht30.chip.wasm'
+
+[[chip]]
+name = 'scd41'
+binary = 'chips/scd41.chip.wasm'

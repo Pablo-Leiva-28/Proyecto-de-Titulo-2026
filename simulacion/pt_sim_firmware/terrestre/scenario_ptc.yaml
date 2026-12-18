@@ -1,0 +1,12 @@
+# Escenario wokwi-cli: frío -> PTC debe encender solo con el ventilador
+name: PTC con ventilador
+version: 1
+steps:
+  - wait-serial: 'nodo=terrestre'
+  - write-serial: "SET HEAT 10 12\n"
+  - wait-serial: 'heat ok'
+  - set-control:
+      part-id: sht30
+      control: temperature
+      value: 5
+  - wait-serial: 'fan=1 ext=0 heat=1'

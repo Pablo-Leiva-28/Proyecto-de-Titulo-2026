@@ -1,0 +1,63 @@
+MODO MANUAL GLOBAL - nodos acuático y ambiental (26-11-2026)
+=============================================================
+
+QUÉ ESTABA PASANDO
+- El acuático arranca en MANUAL (AUTO 0) y el ambiental arranca en AUTOMÁTICO.
+  La app muestra "manual" si cualquiera de los dos está en manual, así que dejaba
+  tocar el ventilador, pero el ambiental seguía en automático y respondía
+  "rechazo fan auto" (409). Lo mismo pasaba si se perdía el AUTO 0 que la app
+  reenvía al ambiental, o si el ambiental se reiniciaba.
+
+QUÉ CAMBIÓ
+1) Modo global: el acuático manda el modo de los dos nodos.
+   - AUTO 0 / AUTO 1 que llegue por /api/cmd o por /api/amb/cmd se aplica en los dos.
+   - Cada ~1 s el acuático compara su modo con el "auto" del último reporte ESP-NOW
+     del ambiental y, si son distintos, le reenvía AUTO x. Así el ambiental queda
+     alineado aunque se reinicie (arranca en automático) o se pierda una orden.
+     En el serie del acuático: "modo: ambiental en AUTO, acuatico en MANUAL -> AUTO 0 (200)".
+   - Ojo: como el acuático arranca en MANUAL, al encender los dos el ambiental
+     también queda en MANUAL (todo apagado) hasta que pongas Automático en la app.
+2) MODO MANUAL = sin nada automático:
+   - Ambiental: sin pronóstico/calefactor automático, sin CO2 >1000 ppm moviendo
+     los ventiladores, sin fail-safe por sensor. Solo FAN 1, FAN 2 y HEAT de la app.
+   - Acuático: sin ciclo de filtrado/vaciado/llenado, sin nivel, turbidez ni
+     temperatura, sin fail-safe por sensor. Bombas solo con PUMP.
+     Humidificador (GPIO14): en manual sigue directo a HUMID 0/1, sin la cota de
+     humedad y sin HUMIDEN (esos dos quedan solo para el automático).
+3) Ya no hay rechazo por automático: una orden manual (FAN/HEAT al ambiental,
+   PUMP/HUMID al acuático) pasa el sistema a MANUAL y se aplica. Respuesta 200,
+   p.ej. "fan ok (modo manual)" la primera vez y "fan ok" después.
+4) AUTO 0 repetido ya no apaga lo que encendiste a mano. AUTO 1 borra los mandos
+   manuales y el automático retoma solo.
+5) El serie muestra el modo: ambiental "ms=... modo=MANUAL run=..." y
+   acuático "modo=MANUAL temp=...".
+
+PROTECCIONES QUE SE CONSERVAN EN MANUAL (eran de hardware, no del automático)
+- HEAT siempre enciende FAN1 y va al 70 % de cada 10 s (PTC sin aire / pista Q3).
+  Apagar FAN 1 apaga también HEAT.
+- Nunca dos bombas a la vez: pedir otra apaga la anterior.
+- No existe un corte por sobretemperatura ni por bomba en seco en este firmware;
+  en manual no hay ninguna otra protección. No dejes el calefactor encendido sin mirar.
+
+ARCHIVOS (copiar encima de los de D:\PT\Firmware_finales, el resto no cambia)
+- PT_Ambiental: env_logic.cpp, env_logic.h, PT_Ambiental.ino
+- PT_Acuatico:  aqua_logic.cpp, aqua_logic.h, net_link.h, PT_Acuatico.ino
+- respaldo_originales/: tus archivos tal como estaban (25-11-2026).
+- cambios_*.diff: diferencias línea a línea. pruebas/: pruebas de la lógica en PC.
+- wifi_secrets.h y dashboard_gz.h NO vienen: usa los tuyos. La app no necesita cambios.
+
+CÓMO PROBAR
+1. Copia los archivos y sube PT_Acuatico al acuático y PT_Ambiental al ambiental
+   (ESP32 Dev Module, como siempre). Enciende primero el acuático.
+2. Abre el Monitor Serie (115200) del ambiental. A los pocos segundos debe decir
+   "modo=MANUAL" (el acuático lo alinea).
+3. En la app pon Manual y toca el ventilador de entrada.
+   Ambiental: "net cmd: FAN 1 1 -> fan ok" y fan=1.
+   Acuático: "amb cmd: FAN 1 1 -> 200".
+4. Prueba FAN 2, HEAT (debe encender FAN1 también), bombas y humidificador.
+5. Pon Automático: los dos pasan a "modo=AUTO", lo manual se apaga y el control retoma.
+6. Prueba de robustez: en manual, reinicia el ambiental (EN). Al volver dice AUTO
+   un momento y en 1-3 s vuelve a MANUAL solo.
+
+Compilado en esp32:esp32 4.0.0 (arduino-cli): ambiental 498 537 B (38 %),
+acuático 1 217 113 B (92 %). Sin errores.

@@ -1,0 +1,67 @@
+--- a/PT_Ambiental/PT_Ambiental.ino
++++ b/PT_Ambiental/PT_Ambiental.ino
+@@ -19,6 +19,15 @@
+ #define PT_LOG_CSV_MS 120000UL
+ #endif
+ 
++/* MODO POR NODO (27-11-2026): el AUTO/MANUAL de este nodo solo manda FAN1 (GPIO25), FAN2 (GPIO26)
++   y el calefactor PTC (GPIO27). Se guarda en NVS ("env"/"modo") y se restaura al encender.
++   Sin dato en NVS: PT_AMB_MODO_DEFAULT (0 = MANUAL, que era lo que quedaba al encender con el
++   modo global: el acuático lo bajaba a MANUAL). El acuático ya no lo pisa: solo le llega un
++   AUTO x cuando alguien lo pide (app, /api/modo, /api/amb/cmd o el /api/cmd de este nodo). */
++#ifndef PT_AMB_MODO_DEFAULT
++#define PT_AMB_MODO_DEFAULT 0
++#endif
++
+ namespace {
+ 
+ class Esp32Hal : public Hal {
+@@ -170,6 +179,32 @@
+     Serial.println("nvs: umbrales guardados");
+ }
+ 
++int g_modo_saved = -1;
++
++void persist_mode_load() {
++    int m = -1;
++    if (g_prefs.begin("env", true)) {
++        m = g_prefs.getChar("modo", -1);
++        g_prefs.end();
++    }
++    const int use = m < 0 ? (PT_AMB_MODO_DEFAULT ? 1 : 0) : m;
++    { char r[32]; CtlLock l; g_ctl.on_line(use ? "AUTO 1" : "AUTO 0", r, sizeof r); }
++    g_modo_saved = m;
++    Serial.printf("nvs: modo ambiental=%s%s\n", use ? "AUTO" : "MANUAL", m < 0 ? " (sin dato, default)" : "");
++}
++
++void persist_mode_if_changed() {
++    bool a = false;
++    { CtlLock l; a = g_ctl.auto_on(); }
++    const int m = a ? 1 : 0;
++    if (m == g_modo_saved) return;
++    if (!g_prefs.begin("env", false)) return;
++    g_prefs.putChar("modo", static_cast<int8_t>(m));
++    g_prefs.end();
++    g_modo_saved = m;
++    Serial.printf("nvs: modo ambiental guardado %s\n", m ? "AUTO" : "MANUAL");
++}
++
+ void poll_console() {
+     while (Serial.available() > 0) {
+         const char ch = static_cast<char>(Serial.read());
+@@ -207,6 +242,7 @@
+     persist_load();
+     sht_start();
+     g_ctl_mx = xSemaphoreCreateMutex();
++    persist_mode_load();
+     wdt_begin();
+     net::begin([](const char *line, char *r, size_t n) { CtlLock l; g_ctl.on_line(line, r, n); },
+                [](char *b, size_t n) { CtlLock l; g_ctl.status_json(b, n); });
+@@ -234,6 +270,7 @@
+     Outputs o;
+     { CtlLock l; o = g_ctl.step(g_air, g_co2, ext, millis()); apply(g_hal, o); }
+     persist_save_if_dirty();       // también guarda SET llegados por red (antes solo por serie)
++    persist_mode_if_changed();     // modo propio en NVS (solo si cambió)
+     ext_persist_save_if_due();     // par de temperatura exterior, como máximo una vez por minuto
+     Serial.printf("ms=%lu modo=%s run=%s health=%s air=%s tc=%.2f rh=%.1f co2=%s ppm=%u fan=%d ext=%d heat=%d dem_f=%d dem_h=%d pwm=%d\n",
+                   millis(), g_ctl.auto_on() ? "AUTO" : "MANUAL", run_name(o.run), health_name(o.health), mod_name(g_air.state),

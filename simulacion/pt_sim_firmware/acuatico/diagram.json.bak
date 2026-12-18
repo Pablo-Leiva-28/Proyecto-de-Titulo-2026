@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "author": "PT HIPI02 - nodo acuatico (simulacion)",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-ds18b20",
+      "id": "ds18",
+      "top": -120,
+      "left": -150,
+      "attrs": {
+        "temperature": "20"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_pu",
+      "top": -60,
+      "left": -60,
+      "rotate": 90,
+      "attrs": {
+        "value": "4700"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_turb",
+      "top": 200,
+      "left": -250,
+      "attrs": {
+        "label": "TS-300B (salida divisor 10k/20k)"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_p1",
+      "top": -100,
+      "left": 230,
+      "attrs": {
+        "color": "green",
+        "label": "BOMBA1 GPIO25"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_p2",
+      "top": -100,
+      "left": 290,
+      "attrs": {
+        "color": "green",
+        "label": "BOMBA2 GPIO26"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_p3",
+      "top": -100,
+      "left": 350,
+      "attrs": {
+        "color": "green",
+        "label": "BOMBA3 GPIO27"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_valv",
+      "top": -100,
+      "left": 410,
+      "attrs": {
+        "color": "blue",
+        "label": "VALVULA GPIO14"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 0,
+      "left": 220,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": 0,
+      "left": 280,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r3",
+      "top": 0,
+      "left": 340,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r4",
+      "top": 0,
+      "left": 400,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "chip-a02yyuw",
+      "id": "a02",
+      "top": 250,
+      "left": -300,
+      "attrs": {
+        "distance": "500"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "ds18:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "ds18:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "ds18:DQ",
+      "esp:4",
+      "yellow",
+      []
+    ],
+    [
+      "r_pu:1",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "r_pu:2",
+      "esp:4",
+      "yellow",
+      []
+    ],
+    [
+      "pot_turb:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pot_turb:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pot_turb:SIG",
+      "esp:VP",
+      "orange",
+      []
+    ],
+    [
+      "esp:25",
+      "r1:1",
+      "green",
+      []
+    ],
+    [
+      "r1:2",
+      "led_p1:A",
+      "green",
+      []
+    ],
+    [
+      "led_p1:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:26",
+      "r2:1",
+      "green",
+      []
+    ],
+    [
+      "r2:2",
+      "led_p2:A",
+      "green",
+      []
+    ],
+    [
+      "led_p2:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:27",
+      "r3:1",
+      "green",
+      []
+    ],
+    [
+      "r3:2",
+      "led_p3:A",
+      "green",
+      []
+    ],
+    [
+      "led_p3:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:14",
+      "r4:1",
+      "blue",
+      []
+    ],
+    [
+      "r4:2",
+      "led_valv:A",
+      "blue",
+      []
+    ],
+    [
+      "led_valv:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "a02:VCC",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "a02:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "a02:TX",
+      "esp:16",
+      "purple",
+      []
+    ],
+    [
+      "a02:RX",
+      "esp:17",
+      "gray",
+      []
+    ]
+  ],
+  "dependencies": {}
+}

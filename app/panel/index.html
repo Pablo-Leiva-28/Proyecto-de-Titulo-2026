@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PT panel</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 24px; background: #111; color: #eee; }
+  h1 { font-size: 20px; }
+  section { border: 1px solid #333; border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  button { margin: 4px 6px 4px 0; padding: 8px 12px; }
+  .on { background: #1b7f3a; color: #fff; }
+  input { padding: 6px 8px; width: 280px; }
+  .bad { color: #f66; }
+  pre { white-space: pre-wrap; color: #9cf; }
+</style>
+</head>
+<body>
+<h1>Panel PT</h1>
+<p>Conéctate a la Wi-Fi <b>PT-ACUATICO</b> y abre esta página.</p>
+<label>Token <input id="token" type="password" autocomplete="off"></label>
+<p id="err" class="bad"></p>
+
+<section>
+  <h2>Estanque</h2>
+  <p>Temp <b id="temp">–</b> · Distancia <b id="dist">–</b> · Turbidez <b id="turb">–</b></p>
+  <p>Salud <b id="health">–</b> · Automático <b id="auto">–</b></p>
+  <p>Bombas: <b id="p1">0</b> <b id="p2">0</b> <b id="p3">0</b></p>
+  <button id="autoBtn">Automático</button>
+  <button data-pump="1">Bomba 1</button>
+  <button data-pump="2">Bomba 2</button>
+  <button data-pump="3">Bomba 3</button>
+</section>
+
+<section>
+  <h2>Aire</h2>
+  <p>
+    <button data-amb="FAN 1 1">Ventilador 1 ON</button>
+    <button data-amb="FAN 1 0">Ventilador 1 OFF</button>
+    <button data-amb="FAN 2 1">Ventilador 2 ON</button>
+    <button data-amb="FAN 2 0">Ventilador 2 OFF</button>
+    <button data-amb="HEAT 1">Calor ON</button>
+    <button data-amb="HEAT 0">Calor OFF</button>
+  </p>
+  <pre id="amb">sin enlace</pre>
+</section>
+
+<script>
+const HOST = "http://192.168.4.1";
+const tokenEl = document.getElementById("token");
+tokenEl.value = localStorage.getItem("pt-token") || "";
+tokenEl.addEventListener("change", () => localStorage.setItem("pt-token", tokenEl.value.trim()));
+
+function token() { return tokenEl.value.trim(); }
+
+async function cmd(c) {
+  const err = document.getElementById("err");
+  err.textContent = "";
+  if (!token()) { err.textContent = "Falta el token."; return; }
+  const url = HOST + "/api/cmd?c=" + encodeURIComponent(c) + "&k=" + encodeURIComponent(token());
+  const res = await fetch(url);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) err.textContent = body.reply || ("orden rechazada " + res.status);
+}
+
+document.getElementById("autoBtn").onclick = () => {
+  const on = document.getElementById("auto").textContent === "on";
+  cmd(on ? "AUTO 0" : "AUTO 1");
+};
+document.querySelectorAll("[data-pump]").forEach((b) => {
+  b.onclick = () => {
+    const n = b.dataset.pump;
+    const on = document.getElementById("p" + n).textContent === "1";
+    cmd("PUMP " + n + " " + (on ? "0" : "1"));
+  };
+});
+document.querySelectorAll("[data-amb]").forEach((b) => {
+  b.onclick = () => ambCmd(b.dataset.amb);
+});
+
+async function ambCmd(c) {
+  const err = document.getElementById("err");
+  err.textContent = "";
+  if (!token()) { err.textContent = "Falta el token."; return; }
+  const url = HOST + "/api/amb/cmd?c=" + encodeURIComponent(c) + "&k=" + encodeURIComponent(token());
+  const res = await fetch(url);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) err.textContent = body.reply || ("aire sin respuesta " + res.status);
+}
+
+async function tick() {
+  const err = document.getElementById("err");
+  try {
+    const res = await fetch(HOST + "/api/state");
+    const s = await res.json();
+    document.getElementById("temp").textContent = s.temp === "ok" ? s.temp_c.toFixed(1) + " °C" : "sin";
+    document.getElementById("dist").textContent = s.level_mm >= 0 ? s.level_mm + " mm" : "sin";
+    document.getElementById("turb").textContent = s.turb_counts;
+    document.getElementById("health").textContent = s.health || "–";
+    document.getElementById("auto").textContent = s.auto ? "on" : "off";
+    (s.pumps || [0, 0, 0]).forEach((v, i) => {
+      const el = document.getElementById("p" + (i + 1));
+      el.textContent = v ? "1" : "0";
+    });
+    document.querySelectorAll("[data-pump]").forEach((b) => {
+      const on = document.getElementById("p" + b.dataset.pump).textContent === "1";
+      b.classList.toggle("on", on);
+      b.textContent = "Bomba " + b.dataset.pump + (on ? " ON" : " OFF");
+    });
+    const amb = s.amb;
+    document.getElementById("amb").textContent = amb ? JSON.stringify(amb, null, 2) : "sin enlace";
+  } catch (e) {
+    err.textContent = "Sin respuesta de 192.168.4.1. ¿Estás en la red PT-ACUATICO?";
+  }
+}
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,264 @@
+#include "env_logic.h"
+#include "forecast_weights.h"
+#include <stdio.h>
+#include <string.h>
+
+namespace env {
+
+uint8_t sensirion_crc8(const uint8_t *d, int n) {
+    uint8_t c = 0xFF;
+    for (int i = 0; i < n; ++i) {
+        c ^= d[i];
+        for (int b = 0; b < 8; ++b) c = (c & 0x80) ? static_cast<uint8_t>((c << 1) ^ 0x31) : static_cast<uint8_t>(c << 1);
+    }
+    return c;
+}
+
+bool sht30_decode(const uint8_t raw[6], AirSample *out) {
+    if (sensirion_crc8(raw, 2) != raw[2] || sensirion_crc8(raw + 3, 2) != raw[5]) return false;
+    const float t = -45.0f + 175.0f * static_cast<float>((raw[0] << 8) | raw[1]) / 65535.0f;
+    const float h = 100.0f * static_cast<float>((raw[3] << 8) | raw[4]) / 65535.0f;
+    if (t < -40.0f || t > 125.0f || h < 0.0f || h > 100.0f) return false;
+    *out = AirSample{ModState::Ok, true, t, h};
+    return true;
+}
+
+bool scd41_decode(const uint8_t raw[9], Co2Sample *out) {
+    for (int w = 0; w < 3; ++w)
+        if (sensirion_crc8(raw + 3 * w, 2) != raw[3 * w + 2]) return false;
+    const uint16_t co2 = static_cast<uint16_t>((raw[0] << 8) | raw[1]);
+    const float t = -45.0f + 175.0f * static_cast<float>((raw[3] << 8) | raw[4]) / 65535.0f;
+    const float h = 100.0f * static_cast<float>((raw[6] << 8) | raw[7]) / 65535.0f;
+    if (co2 == 0) return false;
+    *out = Co2Sample{ModState::Ok, true, co2, t, h};
+    return true;
+}
+
+namespace {
+void reply_set(char *r, size_t n, const char *s) { if (r && n) { strncpy(r, s, n - 1); r[n - 1] = '\0'; } }
+bool fan_span_ok(float on_c, float off_c) { return off_c < on_c && off_c >= -40.0f && on_c <= 125.0f; }
+bool heat_span_ok(float on_c, float off_c) { return on_c < off_c && on_c >= -40.0f && off_c <= 125.0f; }
+}  // namespace
+
+Controller::Controller()
+    : fan_set_(false), heat_set_(false), fan_on_c_(0), fan_off_c_(0), heat_on_c_(0), heat_off_c_(0),
+      co2_on_ppm_(kCo2OnPpmDefault), co2_off_ppm_(kCo2OffPpmDefault), co2_demand_(false),
+      fan_demand_(false), heat_demand_(false), fan_was_on_(false), fan_on_since_ms_(0),
+      post_run_(false), post_until_ms_(0), persist_dirty_(false), out_{} {
+    out_.run = NodeRun::SelfTest;
+    out_.health = NodeHealth::Critico;
+}
+
+PersistConfig Controller::export_persist() const {
+    PersistConfig p{};
+    p.fan_set = fan_set_;
+    p.fan_on_c = fan_on_c_;
+    p.fan_off_c = fan_off_c_;
+    p.heat_set = heat_set_;
+    p.heat_on_c = heat_on_c_;
+    p.heat_off_c = heat_off_c_;
+    p.co2_on_ppm = co2_on_ppm_;
+    p.co2_off_ppm = co2_off_ppm_;
+    p.set_c = set_c_;
+    p.hum_set = hum_set_;
+    return p;
+}
+
+void Controller::import_persist(const PersistConfig &cfg) {
+    /* No inventa consignas: solo aplica FAN/HEAT si el flag set viene true. */
+    if (cfg.fan_set && fan_span_ok(cfg.fan_on_c, cfg.fan_off_c) &&
+        (!cfg.heat_set || cfg.heat_off_c < cfg.fan_off_c)) {
+        fan_on_c_ = cfg.fan_on_c; fan_off_c_ = cfg.fan_off_c; fan_set_ = true;
+    } else {
+        fan_set_ = false;
+    }
+    if (cfg.heat_set && heat_span_ok(cfg.heat_on_c, cfg.heat_off_c) &&
+        (!fan_set_ || cfg.heat_off_c < fan_off_c_)) {
+        heat_on_c_ = cfg.heat_on_c; heat_off_c_ = cfg.heat_off_c; heat_set_ = true;
+    } else {
+        heat_set_ = false;
+    }
+    if (cfg.co2_off_ppm < cfg.co2_on_ppm && cfg.co2_off_ppm >= 400 && cfg.co2_on_ppm <= 40000) {
+        co2_on_ppm_ = cfg.co2_on_ppm; co2_off_ppm_ = cfg.co2_off_ppm;
+    }
+    if (cfg.set_c >= 10.0f && cfg.set_c <= 40.0f) set_c_ = cfg.set_c;
+    if (cfg.hum_set >= 0.0f && cfg.hum_set <= 100.0f) hum_set_ = cfg.hum_set;
+    persist_dirty_ = false;
+}
+
+bool Controller::take_persist_dirty() {
+    const bool d = persist_dirty_;
+    persist_dirty_ = false;
+    return d;
+}
+
+/* Paso a MANUAL. Devuelve true solo si venía de automático. Al entrar se apaga
+   todo lo que había pedido el automático; desde ahí solo mandan FAN/HEAT. */
+bool Controller::enter_manual() {
+    if (!auto_) return false;
+    auto_ = false;
+    man_fan_ = man_fan2_ = man_heat_ = false;
+    co2_demand_ = false;
+    heat_demand_ = false;
+    t_hat_ok_ = false;
+    return true;
+}
+
+void Controller::on_line(const char *line, char *reply, size_t n) {
+    reply_set(reply, n, "");
+    if (strncmp(line, "SET FAN ", 8) == 0) {
+        float on_c = 0, off_c = 0;
+        if (sscanf(line + 8, "%f %f", &on_c, &off_c) != 2 || !fan_span_ok(on_c, off_c) ||
+            (heat_set_ && heat_off_c_ >= off_c)) {
+            reply_set(reply, n, "rechazo fan");
+            return;
+        }
+        fan_on_c_ = on_c; fan_off_c_ = off_c; fan_set_ = true; persist_dirty_ = true;
+        reply_set(reply, n, "fan ok");
+    } else if (strncmp(line, "SET HEAT ", 9) == 0) {
+        float on_c = 0, off_c = 0;
+        if (sscanf(line + 9, "%f %f", &on_c, &off_c) != 2 || !heat_span_ok(on_c, off_c) ||
+            (fan_set_ && off_c >= fan_off_c_)) {
+            reply_set(reply, n, "rechazo heat");
+            return;
+        }
+        heat_on_c_ = on_c; heat_off_c_ = off_c; heat_set_ = true; persist_dirty_ = true;
+        reply_set(reply, n, "heat ok");
+    } else if (strncmp(line, "SET TEMP ", 9) == 0) {
+        float c = 0;
+        if (sscanf(line + 9, "%f", &c) != 1 || c < 10.0f || c > 40.0f) {
+            reply_set(reply, n, "rechazo temp");
+            return;
+        }
+        set_c_ = c; persist_dirty_ = true;
+        reply_set(reply, n, "temp ok");
+    } else if (strncmp(line, "SET HUM ", 8) == 0) {
+        float h = 0;
+        if (sscanf(line + 8, "%f", &h) != 1 || h < 0.0f || h > 100.0f) {
+            reply_set(reply, n, "rechazo hum");
+            return;
+        }
+        hum_set_ = h; persist_dirty_ = true;   // se guarda; el acuático la lee como cota si HUMIDEN está en 1
+        reply_set(reply, n, "hum ok");
+    } else if (strncmp(line, "SET CO2 ", 8) == 0) {
+        unsigned on_p = 0, off_p = 0;
+        if (sscanf(line + 8, "%u %u", &on_p, &off_p) != 2 || off_p >= on_p || off_p < 400 || on_p > 40000) {
+            reply_set(reply, n, "rechazo co2");
+            return;
+        }
+        co2_on_ppm_ = static_cast<uint16_t>(on_p); co2_off_ppm_ = static_cast<uint16_t>(off_p);
+        persist_dirty_ = true;
+        reply_set(reply, n, "co2 ok");
+    } else if (strcmp(line, "AUTO 0") == 0) {
+        /* MODO MANUAL: se suspende todo lo automático (pronóstico/calefactor, CO2 de
+           los dos ventiladores, histéresis). Idempotente: si ya estaba en manual no
+           borra lo que se encendió a mano (el acuático reenvía AUTO 0 al sincronizar). */
+        enter_manual();
+        reply_set(reply, n, "auto ok 0");
+    } else if (strcmp(line, "AUTO 1") == 0) {
+        /* Vuelve el automático: se borran los mandos manuales y el lazo retoma. */
+        if (!auto_) {
+            auto_ = true; man_fan_ = man_fan2_ = man_heat_ = false;
+            co2_demand_ = false; heat_demand_ = false;
+        }
+        reply_set(reply, n, "auto ok 1");
+    } else if (strcmp(line, "STATUS") == 0) {
+        status_json(reply, n);
+    } else if (strcmp(line, "FAN 1 1") == 0 || strcmp(line, "FAN 1 0") == 0 ||
+               strcmp(line, "FAN 2 1") == 0 || strcmp(line, "FAN 2 0") == 0) {
+        /* Antes: "rechazo fan auto" (409). Ahora una orden manual pasa el nodo a MANUAL. */
+        const bool switched = enter_manual();
+        const bool on = line[6] == '1';
+        if (line[4] == '1') { man_fan_ = on; if (!on) man_heat_ = false; }   // sin FAN1 no hay HEAT
+        else man_fan2_ = on;
+        reply_set(reply, n, switched ? "fan ok (modo manual)" : "fan ok");
+    } else if (strcmp(line, "HEAT 1") == 0 || strcmp(line, "HEAT 0") == 0) {
+        const bool on = line[5] == '1';
+        bool switched = false;
+        if (on) switched = enter_manual();   // antes: "rechazo heat auto"
+        man_heat_ = on;                      // HEAT 1 enciende también FAN1 (enclavamiento)
+        reply_set(reply, n, switched ? "heat ok (modo manual)" : "heat ok");
+    } else if (strcmp(line, "HEAT OFF") == 0) {
+        heat_set_ = false; persist_dirty_ = true;
+        reply_set(reply, n, "heat off");
+    }
+}
+
+Outputs Controller::step(const AirSample &air, const Co2Sample &co2, const ExtSample &ext, unsigned long now) {
+    Outputs o{};
+    last_air_ = air;
+    last_co2_ = co2;
+    t_ext_ok_ = ext.valid;
+    t_ext_ = ext.valid ? ext.t_ext_c : 0;
+    t_hat_ok_ = false;
+    const bool air_bad = !air.valid || air.state == ModState::Error;
+    const bool co2_on = co2.valid && co2.state == ModState::Ok && co2.ppm > kCo2FansAbovePpm;
+    bool heat_want = false;
+
+    if (!auto_) {
+        /* MANUAL (demostración): sin pronóstico, sin CO2, sin histéresis y sin fail-safe
+           de sensor. Solo FAN 1, FAN 2 y HEAT de la app. Únicas protecciones que se
+           conservan (hardware): HEAT enciende FAN1 y va al 70 % de cada 10 s. */
+        o.run = NodeRun::Run;
+        heat_want = man_heat_;
+        co2_demand_ = false;
+        o.fan = man_fan_ || man_heat_;
+        o.fan2 = man_fan2_;
+    } else if (air_bad && out_.run == NodeRun::SelfTest && air.state != ModState::Error) {
+        o.run = NodeRun::SelfTest;
+        co2_demand_ = false;
+    } else {
+        o.run = air_bad ? NodeRun::FailSafe : NodeRun::Run;
+        if (!air_bad && ext.valid) {
+            const float ext_hat = forecast_c(ext.t_ext_c, ext.t_prev_c);
+            const float hat = air.temperature_c + (ext_hat - ext.t_ext_c);
+            t_hat_ = hat;
+            t_hat_ok_ = true;
+            if (heat_demand_) heat_want = hat < set_c_;
+            else heat_want = hat < set_c_ - kForecastHystC;
+        }
+        co2_demand_ = co2_on;
+        o.fan = heat_want || co2_on;
+        o.fan2 = co2_on;
+    }
+    /* Alto el 70 % de cada ventana de 10 s. No queda en HIGH continuo. */
+    bool heat_gate = false;
+    if (heat_want && o.fan && kHeatPwmMaxPct > 0 && kHeatPwmWindowMs > 0) {
+        const unsigned long phase = now % kHeatPwmWindowMs;
+        const unsigned long on_ms = (kHeatPwmWindowMs * static_cast<unsigned long>(kHeatPwmMaxPct)) / 100UL;
+        heat_gate = phase < on_ms;
+    }
+    heat_demand_ = heat_want;
+    o.heater = heat_gate;
+    o.fan_demand = o.fan;
+    o.heat_demand = heat_want;
+    o.heat_pwm_pct = heat_want ? kHeatPwmMaxPct : 0;
+    o.health = air_bad ? NodeHealth::Critico
+             : (co2.valid && co2.state == ModState::Ok ? NodeHealth::Normal : NodeHealth::Degradado);
+    out_ = o;
+    return o;
+}
+
+void Controller::status_json(char *b, size_t n) const {
+    if (!b || !n) return;
+    const Outputs &o = out_;
+    char ext_json[16];
+    char hat_json[16];
+    if (t_ext_ok_) snprintf(ext_json, sizeof ext_json, "%.2f", static_cast<double>(t_ext_));
+    else snprintf(ext_json, sizeof ext_json, "null");
+    if (t_hat_ok_) snprintf(hat_json, sizeof hat_json, "%.2f", static_cast<double>(t_hat_));
+    else snprintf(hat_json, sizeof hat_json, "null");
+    snprintf(b, n,
+             "{\"node\":\"ambiental\",\"auto\":%d,\"fan\":%d,\"fan2\":%d,\"heater\":%d,"
+             "\"temp_c\":%.2f,\"hum_pct\":%.1f,\"air\":\"%s\",\"co2_ppm\":%d,\"co2\":\"%s\","
+             "\"t_ext_c\":%s,\"t_hat_c\":%s,\"set_c\":%.1f,\"hum_set\":%.1f,"
+             "\"run\":\"%s\",\"health\":\"%s\"}",
+             auto_ ? 1 : 0, o.fan ? 1 : 0, o.fan2 ? 1 : 0, o.heater ? 1 : 0,
+             last_air_.valid ? static_cast<double>(last_air_.temperature_c) : -999.0,
+             last_air_.valid ? static_cast<double>(last_air_.humidity_pct) : -1.0, mod_name(last_air_.state),
+             last_co2_.valid ? static_cast<int>(last_co2_.ppm) : -1, mod_name(last_co2_.state),
+             ext_json, hat_json, static_cast<double>(set_c_), static_cast<double>(hum_set_),
+             run_name(o.run), health_name(o.health));
+}
+
+}  // namespace env

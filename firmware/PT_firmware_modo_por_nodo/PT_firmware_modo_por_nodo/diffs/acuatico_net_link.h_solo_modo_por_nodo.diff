@@ -1,0 +1,260 @@
+--- a/PT_Acuatico/net_link.h
++++ b/PT_Acuatico/net_link.h
+@@ -28,7 +28,12 @@
+    ESP-NOW broadcast PTF1        -> t_ext_prev_c y t_ext_hat_c (anuncio corto; se mezclan en amb)
+    GET|POST /api/amb/report?k=..  -> el mismo STATUS, si alguien lo entrega por HTTP
+    GET|POST /api/amb/cmd?c=..&k=..-> se reenvía a http://192.168.4.2/api/cmd
+-   MODO GLOBAL: AUTO 0/1 vale para los dos nodos; el acuático sincroniza al ambiental.
++   MODO POR NODO (27-11-2026): cada nodo tiene su propio AUTO/MANUAL y lo guarda en NVS.
++     El acuático ya no corrige el modo del ambiental. Solo le reenvía AUTO x cuando se pide
++     explícitamente (global o nodo=ambiental) y reintenta hasta que el ambiental lo confirma.
++     AUTO x sin "nodo" = los dos (compatibilidad con la app). nodo=acuatico|ambiental|ambos.
++     GET /api/modo -> modos de los dos; GET /api/modo?nodo=..&auto=0|1 -> fija.
++     PT_MODO_GLOBAL 1 (wifi_secrets.h o flag) vuelve al modo global de antes.
+    CORS: Access-Control-Allow-Origin: *
+ 
+    [VERIFICAR] en placa: canal Wi-Fi, TLS hacia Vercel y estabilidad AP+STA. */
+@@ -69,6 +74,9 @@
+ #ifndef PT_WIFI_PASS
+ #define PT_WIFI_PASS ""
+ #endif
++#ifndef PT_MODO_GLOBAL
++#define PT_MODO_GLOBAL 0
++#endif
+ #ifndef PT_HOME_WIFI_ENABLED
+ #if defined(HOME_WIFI_ENABLED)
+ #define PT_HOME_WIFI_ENABLED HOME_WIFI_ENABLED
+@@ -110,6 +118,10 @@
+ static volatile unsigned long g_api_ms = 0;
+ /* Modo global (ver mode_sync). */
+ static volatile bool g_mode_force = false;
++/* Modo pedido explícitamente para el ambiental: -1 nada pendiente. */
++static volatile int g_amb_want = -1;
++static unsigned long g_amb_want_ms = 0;
++static const unsigned long kAmbWantMaxMs = 300000UL;   // 5 min intentando; luego se suelta
+ static unsigned long g_mode_hold_until = 0;   // espera un reporte fresco tras reenviar
+ 
+ static bool token_ok() {
+@@ -185,7 +197,11 @@
+     g_srv.send_P(200, "text/html; charset=utf-8", reinterpret_cast<const char *>(kDashboardGz), kDashboardGzLen);
+ }
+ 
+-/* Mismo JSON que ve /api/state y que se publica al panel. */
++static int json_auto(const char *j);
++
++/* Mismo JSON que ve /api/state y que se publica al panel.
++   Campos nuevos (modo por nodo): auto_acu (= auto, el del acuático), auto_amb (= amb.auto,
++   null sin enlace fresco) y modo_por_nodo (1; 0 si se compiló con PT_MODO_GLOBAL 1). */
+ static bool build_state(char *dst, size_t n) {
+     if (!g_state || !dst || n < 64) return false;
+     char *own = static_cast<char *>(malloc(768));
+@@ -200,12 +216,19 @@
+             g_amb.to_json(amb, aqua::kAmbMaxJson + 64, millis());
+             xSemaphoreGive(g_amb_mx);
+             const bool sta = WiFi.status() == WL_CONNECTED;
++            const int a_acu = json_auto(own);
++            const int a_amb = strstr(amb, "\"link\":\"ok\"") != nullptr ? json_auto(amb) : -1;
++            char s_acu[6], s_amb[6];
++            snprintf(s_acu, sizeof s_acu, "%s", a_acu < 0 ? "null" : (a_acu ? "1" : "0"));
++            snprintf(s_amb, sizeof s_amb, "%s", a_amb < 0 ? "null" : (a_amb ? "1" : "0"));
+             const int wrote = snprintf(dst, n,
+-                                       "%.*s,\"uptime_s\":%lu,\"wifi\":\"%s\",\"clients\":%u,\"amb\":%s}",
++                                       "%.*s,\"uptime_s\":%lu,\"wifi\":\"%s\",\"clients\":%u,"
++                                       "\"auto_acu\":%s,\"auto_amb\":%s,\"modo_por_nodo\":%d,\"amb\":%s}",
+                                        static_cast<int>(own_len - 1), own,
+                                        millis() / 1000UL,
+                                        sta ? "ap+sta" : "ap",
+                                        static_cast<unsigned>(WiFi.softAPgetStationNum()),
++                                       s_acu, s_amb, PT_MODO_GLOBAL ? 0 : 1,
+                                        amb);
+             ok = wrote > 0 && static_cast<size_t>(wrote) < n;
+         }
+@@ -227,6 +250,10 @@
+     free(body);
+ }
+ 
++enum { NODO_ACUATICO = 1, NODO_AMBIENTAL = 2, NODO_AMBOS = 3 };
++static bool nodo_arg(int *nodo);
++static void modo_fijar(int nodo, int a);
++
+ static void h_cmd() {
+     const bool lan = misma_lan_sta();
+     if (!token_ok() && !lan) { reply_json(401, "{\"ok\":false,\"reply\":\"token invalido\"}"); return; }
+@@ -235,15 +262,21 @@
+         reply_json(400, "{\"ok\":false,\"reply\":\"orden no permitida\"}");
+         return;
+     }
++    const bool es_auto = c == "AUTO 0" || c == "AUTO 1";
++    int nodo = NODO_AMBOS;
++    if (es_auto && !nodo_arg(&nodo)) { reply_json(400, "{\"ok\":false,\"reply\":\"nodo: acuatico, ambiental o ambos\"}"); return; }
++    if (es_auto && !PT_MODO_GLOBAL) { modo_fijar(nodo, c == "AUTO 1" ? 1 : 0); return; }
+     char r[400] = {0};
+     g_cmd(c.c_str(), r, sizeof r);
+     Serial.printf("net cmd: %s -> %s\n", c.c_str(), r);
+     const bool ok = strncmp(r, "rechazo", 7) != 0;
++#if PT_MODO_GLOBAL
+     /* AUTO/PUMP/HUMID pueden cambiar el modo: el ambiental se alinea de inmediato. */
+     if (ok && (c.startsWith("AUTO ") || c.startsWith("PUMP ") || c.startsWith("HUMID "))) {
+         g_mode_hold_until = 0;
+         g_mode_force = true;
+     }
++#endif
+     if (c == "STATUS") { reply_json(200, String(r)); return; }
+     reply_json(ok ? 200 : 409, String("{\"ok\":") + (ok ? "true" : "false") + ",\"reply\":\"" + esc(r) + "\"}");
+ }
+@@ -340,6 +373,80 @@
+     return c == "FAN 1 0" || c == "FAN 1 1" || c == "FAN 2 0" || c == "FAN 2 1" || c == "HEAT 1" || c == "HEAT 0";
+ }
+ 
++/* Lee ?nodo=. Sin parámetro = ambos. false si el valor no se reconoce. */
++static bool nodo_arg(int *nodo) {
++    *nodo = NODO_AMBOS;
++    if (!g_srv.hasArg("nodo")) return true;
++    String v = g_srv.arg("nodo");
++    v.trim();
++    v.toLowerCase();
++    if (v == "" || v == "ambos" || v == "todos") *nodo = NODO_AMBOS;
++    else if (v == "acuatico" || v == "acu" || v == "agua") *nodo = NODO_ACUATICO;
++    else if (v == "ambiental" || v == "amb" || v == "aire") *nodo = NODO_AMBIENTAL;
++    else return false;
++    return true;
++}
++
++static void amb_want(int a);
++static int amb_auto_cached();
++static int own_auto();
++
++/* Fija el modo de uno o los dos nodos y responde con los dos modos.
++   El del ambiental se entrega desde mode_sync (tarea web) y se reintenta hasta 5 min. */
++static void modo_fijar(int nodo, int a) {
++    const char *cmd = a ? "AUTO 1" : "AUTO 0";
++    if (nodo & NODO_ACUATICO) {
++        char r[64] = {0};
++        g_cmd(cmd, r, sizeof r);
++        Serial.printf("modo: acuatico %s -> %s\n", cmd, r);
++    }
++    if (nodo & NODO_AMBIENTAL) amb_want(a);
++    const int acu = own_auto();
++    const int amb = amb_auto_cached();
++    char b[200];
++    snprintf(b, sizeof b,
++             "{\"ok\":true,\"reply\":\"auto ok %d\",\"nodo\":\"%s\",\"auto_acu\":%s,\"auto_amb\":%s,\"amb_pendiente\":%s}",
++             a, nodo == NODO_AMBOS ? "ambos" : (nodo == NODO_ACUATICO ? "acuatico" : "ambiental"),
++             acu < 0 ? "null" : (acu ? "1" : "0"), amb < 0 ? "null" : (amb ? "1" : "0"),
++             (nodo & NODO_AMBIENTAL) ? "true" : "false");
++    reply_json(200, b);
++}
++
++/* GET /api/modo                      -> {"auto_acu":..,"auto_amb":..,"amb_pendiente":..}
++   GET /api/modo?nodo=ambiental&auto=1 -> fija (mismo permiso que /api/cmd: token, o red de casa). */
++static void h_modo() {
++    if (!g_srv.hasArg("auto")) {
++        const int acu = own_auto();
++        const int amb = amb_auto_cached();
++        const int want = g_amb_want;
++        char b[200];
++        snprintf(b, sizeof b,
++                 "{\"ok\":true,\"modo_por_nodo\":%d,\"auto_acu\":%s,\"auto_amb\":%s,\"amb_pendiente\":%s}",
++                 PT_MODO_GLOBAL ? 0 : 1, acu < 0 ? "null" : (acu ? "1" : "0"), amb < 0 ? "null" : (amb ? "1" : "0"),
++                 want < 0 ? "null" : (want ? "1" : "0"));
++        reply_json(200, b);
++        return;
++    }
++    if (!token_ok() && !misma_lan_sta()) { reply_json(401, "{\"ok\":false,\"reply\":\"token invalido\"}"); return; }
++    String v = g_srv.arg("auto");
++    v.trim();
++    int nodo = NODO_AMBOS;
++    if ((v != "0" && v != "1") || !nodo_arg(&nodo)) {
++        reply_json(400, "{\"ok\":false,\"reply\":\"usa auto=0|1 y nodo=acuatico|ambiental|ambos\"}");
++        return;
++    }
++    if (PT_MODO_GLOBAL) nodo = NODO_AMBOS;
++    modo_fijar(nodo, v == "1" ? 1 : 0);
++}
++
++
++static void amb_want(int a) {
++    g_amb_want_ms = millis();
++    g_amb_want = a;
++    g_mode_hold_until = 0;
++    g_mode_force = true;
++}
++
+ static void mode_sync() {
+     const unsigned long now = millis();
+     const bool force = g_mode_force;
+@@ -347,6 +454,28 @@
+     g_mode_check_ms = now;
+     if (static_cast<long>(now - g_mode_hold_until) < 0) return;
+     g_mode_force = false;
++#if !PT_MODO_GLOBAL
++    /* Modo por nodo: solo se entrega un AUTO x pedido. Nunca se copia el modo del acuático. */
++    const int want = g_amb_want;
++    if (want < 0) return;
++    const int amb_now = amb_auto_cached();
++    if (amb_now == want) {
++        g_amb_want = -1;
++        Serial.printf("modo: ambiental confirmo %s\n", want ? "AUTO" : "MANUAL");
++        return;
++    }
++    if (now - g_amb_want_ms > kAmbWantMaxMs) {
++        g_amb_want = -1;
++        Serial.println("modo: el ambiental no confirmo en 5 min; se deja de insistir");
++        return;
++    }
++    if (amb_now < 0) { g_mode_hold_until = now + 2000UL; return; }   // sin enlace: espera reporte
++    const String cw = want ? "AUTO 1" : "AUTO 0";
++    const int cwc = amb_forward(cw, nullptr);
++    g_mode_hold_until = millis() + (cwc == 200 ? kModeHoldMs : 10000UL);
++    Serial.printf("modo: ambiental -> %s (%d)\n", cw.c_str(), cwc);
++    return;
++#endif
+     const int mine = own_auto();
+     const int amb = amb_auto_cached();
+     if (mine < 0 || amb < 0 || mine == amb) return;
+@@ -367,13 +496,35 @@
+         reply_json(400, "{\"ok\":false,\"reply\":\"orden no permitida\"}");
+         return;
+     }
++    const bool es_auto = c == "AUTO 0" || c == "AUTO 1";
++#if !PT_MODO_GLOBAL
++    /* Modo por nodo. AUTO x por aquí sin "nodo" sigue valiendo para los dos (la app actual
++       lo manda a /api/cmd y a /api/amb/cmd). nodo=ambiental solo cambia el ambiental.
++       FAN/HEAT pasan a MANUAL solo al ambiental (lo hace él mismo); el acuático no se toca. */
++    if (es_auto) {
++        int nodo = NODO_AMBOS;
++        if (!nodo_arg(&nodo)) { reply_json(400, "{\"ok\":false,\"reply\":\"nodo: acuatico, ambiental o ambos\"}"); return; }
++        if (nodo == NODO_ACUATICO) { modo_fijar(nodo, c == "AUTO 1" ? 1 : 0); return; }
++        if (nodo == NODO_AMBOS) {
++            char r[64] = {0};
++            g_cmd(c.c_str(), r, sizeof r);
++            Serial.printf("modo: acuatico %s (via /api/amb/cmd) -> %s\n", c.c_str(), r);
++        }
++        g_amb_want_ms = millis();
++        g_amb_want = c == "AUTO 1" ? 1 : 0;   // si el reenvío de abajo falla, mode_sync reintenta
++    } else if (is_amb_manual_cmd(c)) {
++        g_amb_want = -1;                       // una orden manual manda sobre un AUTO pendiente
++    }
++    if (false) {
++#else
+     /* Modo global: AUTO x al ambiental también vale para el acuático, y una orden manual
+        al ambiental pasa el acuático a MANUAL (si no, la sincronización lo devolvería a AUTO). */
+-    if (c == "AUTO 0" || c == "AUTO 1") {
++    if (es_auto) {
+         char r[64] = {0};
+         g_cmd(c.c_str(), r, sizeof r);
+         Serial.printf("modo: %s (via ambiental) -> %s\n", c.c_str(), r);
+-    } else if (is_amb_manual_cmd(c) && own_auto() == 1) {
++#endif
++    } else if (PT_MODO_GLOBAL && is_amb_manual_cmd(c) && own_auto() == 1) {
+         char r[64] = {0};
+         g_cmd("AUTO 0", r, sizeof r);
+         Serial.printf("modo: MANUAL por orden %s -> %s\n", c.c_str(), r);
+@@ -946,6 +1097,7 @@
+     g_srv.on("/api/state", HTTP_GET, h_state);
+     g_srv.on("/api/cmd", HTTP_GET, h_cmd);
+     g_srv.on("/api/cmd", HTTP_POST, h_cmd);
++    g_srv.on("/api/modo", HTTP_GET, h_modo);
+     g_srv.on("/api/amb/report", HTTP_GET, h_amb_report);
+     g_srv.on("/api/amb/report", HTTP_POST, h_amb_report);
+     g_srv.on("/api/amb/cmd", HTTP_GET, h_amb_cmd);

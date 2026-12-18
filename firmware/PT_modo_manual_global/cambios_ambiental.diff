@@ -1,0 +1,111 @@
+diff -ru orig/PT_Ambiental/PT_Ambiental.ino nuevo/PT_Ambiental/PT_Ambiental.ino
+--- orig/PT_Ambiental/PT_Ambiental.ino	2026-11-26 19:15:06.271583371 -0300
++++ nuevo/PT_Ambiental/PT_Ambiental.ino	2026-11-26 19:18:46.215557013 -0300
+@@ -190,7 +190,7 @@
+     Serial.println("nodo=ambiental pinout=PT_AMBIENTAL_FINAL_1 FAN1=25 FAN2=26 HEAT=27 I2C=21/22");
+     Serial.println("pronostico: par t_ext (ahora y ~1 h) en NVS; sin trama fresca de 3 min el calefactor queda apagado");
+     Serial.println("calefactor: 70 % de cada 10 s en GPIO27, junto con el ventilador de entrada");
+-    Serial.println("cmd: SET TEMP <c> | SET HUM <pct> | AUTO <0|1> | STATUS | FAN <1|2> <0|1> | HEAT <0|1> (manual solo con AUTO 0)");
++    Serial.println("cmd: SET TEMP <c> | SET HUM <pct> | AUTO <0|1> | STATUS | FAN <1|2> <0|1> | HEAT <0|1> (FAN/HEAT pasan a MANUAL: sin automatico)");
+     persist_load();
+     sht_start();
+     g_ctl_mx = xSemaphoreCreateMutex();
+@@ -215,8 +215,8 @@
+     { CtlLock l; o = g_ctl.step(g_air, g_co2, ext, millis()); apply(g_hal, o); }
+     persist_save_if_dirty();       // también guarda SET llegados por red (antes solo por serie)
+     ext_persist_save_if_due();     // par de temperatura exterior, como máximo una vez por minuto
+-    Serial.printf("ms=%lu run=%s health=%s air=%s tc=%.2f rh=%.1f co2=%s ppm=%u fan=%d ext=%d heat=%d dem_f=%d dem_h=%d pwm=%d\n",
+-                  millis(), run_name(o.run), health_name(o.health), mod_name(g_air.state),
++    Serial.printf("ms=%lu modo=%s run=%s health=%s air=%s tc=%.2f rh=%.1f co2=%s ppm=%u fan=%d ext=%d heat=%d dem_f=%d dem_h=%d pwm=%d\n",
++                  millis(), g_ctl.auto_on() ? "AUTO" : "MANUAL", run_name(o.run), health_name(o.health), mod_name(g_air.state),
+                   g_air.valid ? g_air.temperature_c : NAN, g_air.valid ? g_air.humidity_pct : NAN,
+                   mod_name(g_co2.state), g_co2.valid ? g_co2.ppm : 0,
+                   digitalRead(kPinFan), digitalRead(kPinFan2), digitalRead(kPinHeat),
+diff -ru orig/PT_Ambiental/env_logic.cpp nuevo/PT_Ambiental/env_logic.cpp
+--- orig/PT_Ambiental/env_logic.cpp	2026-11-26 19:15:06.271583371 -0300
++++ nuevo/PT_Ambiental/env_logic.cpp	2026-11-26 19:18:46.215557013 -0300
+@@ -92,6 +92,18 @@
+     return d;
+ }
+ 
++/* Paso a MANUAL. Devuelve true solo si venía de automático. Al entrar se apaga
++   todo lo que había pedido el automático; desde ahí solo mandan FAN/HEAT. */
++bool Controller::enter_manual() {
++    if (!auto_) return false;
++    auto_ = false;
++    man_fan_ = man_fan2_ = man_heat_ = false;
++    co2_demand_ = false;
++    heat_demand_ = false;
++    t_hat_ok_ = false;
++    return true;
++}
++
+ void Controller::on_line(const char *line, char *reply, size_t n) {
+     reply_set(reply, n, "");
+     if (strncmp(line, "SET FAN ", 8) == 0) {
+@@ -138,25 +150,34 @@
+         persist_dirty_ = true;
+         reply_set(reply, n, "co2 ok");
+     } else if (strcmp(line, "AUTO 0") == 0) {
+-        auto_ = false; man_fan_ = man_fan2_ = man_heat_ = false;
++        /* MODO MANUAL: se suspende todo lo automático (pronóstico/calefactor, CO2 de
++           los dos ventiladores, histéresis). Idempotente: si ya estaba en manual no
++           borra lo que se encendió a mano (el acuático reenvía AUTO 0 al sincronizar). */
++        enter_manual();
+         reply_set(reply, n, "auto ok 0");
+     } else if (strcmp(line, "AUTO 1") == 0) {
+-        auto_ = true; man_fan_ = man_fan2_ = man_heat_ = false;
++        /* Vuelve el automático: se borran los mandos manuales y el lazo retoma. */
++        if (!auto_) {
++            auto_ = true; man_fan_ = man_fan2_ = man_heat_ = false;
++            co2_demand_ = false; heat_demand_ = false;
++        }
+         reply_set(reply, n, "auto ok 1");
+     } else if (strcmp(line, "STATUS") == 0) {
+         status_json(reply, n);
+     } else if (strcmp(line, "FAN 1 1") == 0 || strcmp(line, "FAN 1 0") == 0 ||
+                strcmp(line, "FAN 2 1") == 0 || strcmp(line, "FAN 2 0") == 0) {
+-        if (auto_) { reply_set(reply, n, "rechazo fan auto"); return; }
++        /* Antes: "rechazo fan auto" (409). Ahora una orden manual pasa el nodo a MANUAL. */
++        const bool switched = enter_manual();
+         const bool on = line[6] == '1';
+-        if (line[4] == '1') { man_fan_ = on; if (!on) man_heat_ = false; }
++        if (line[4] == '1') { man_fan_ = on; if (!on) man_heat_ = false; }   // sin FAN1 no hay HEAT
+         else man_fan2_ = on;
+-        reply_set(reply, n, "fan ok");
++        reply_set(reply, n, switched ? "fan ok (modo manual)" : "fan ok");
+     } else if (strcmp(line, "HEAT 1") == 0 || strcmp(line, "HEAT 0") == 0) {
+         const bool on = line[5] == '1';
+-        if (on && auto_) { reply_set(reply, n, "rechazo heat auto"); return; }
+-        man_heat_ = on;
+-        reply_set(reply, n, "heat ok");
++        bool switched = false;
++        if (on) switched = enter_manual();   // antes: "rechazo heat auto"
++        man_heat_ = on;                      // HEAT 1 enciende también FAN1 (enclavamiento)
++        reply_set(reply, n, switched ? "heat ok (modo manual)" : "heat ok");
+     } else if (strcmp(line, "HEAT OFF") == 0) {
+         heat_set_ = false; persist_dirty_ = true;
+         reply_set(reply, n, "heat off");
+@@ -175,7 +196,9 @@
+     bool heat_want = false;
+ 
+     if (!auto_) {
+-        /* Manual: solo FAN y HEAT de la app. El CO2 no pone HIGH el GPIO 25 ni el 26. */
++        /* MANUAL (demostración): sin pronóstico, sin CO2, sin histéresis y sin fail-safe
++           de sensor. Solo FAN 1, FAN 2 y HEAT de la app. Únicas protecciones que se
++           conservan (hardware): HEAT enciende FAN1 y va al 70 % de cada 10 s. */
+         o.run = NodeRun::Run;
+         heat_want = man_heat_;
+         co2_demand_ = false;
+diff -ru orig/PT_Ambiental/env_logic.h nuevo/PT_Ambiental/env_logic.h
+--- orig/PT_Ambiental/env_logic.h	2026-11-26 19:15:06.271583371 -0300
++++ nuevo/PT_Ambiental/env_logic.h	2026-11-26 19:18:46.215557013 -0300
+@@ -91,6 +91,8 @@
+     /* true una sola vez tras un SET/HEAT OFF que cambió umbrales. */
+     bool take_persist_dirty();
+     bool auto_on() const { return auto_; }
++    /* AUTO 0 o primera orden FAN/HEAT: pasa a MANUAL. true si venía de automático. */
++    bool enter_manual();
+     void status_json(char *buf, size_t len) const;
+ 
+ private:

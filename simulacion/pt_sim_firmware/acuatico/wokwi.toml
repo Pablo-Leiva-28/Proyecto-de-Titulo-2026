@@ -1,0 +1,10 @@
+[wokwi]
+version = 1
+# Compilar antes con: pio run   (genera bin/firmware.bin)
+firmware = 'bin/firmware.bin'
+elf = 'bin/firmware.elf'
+rfc2217ServerPort = 4001
+
+[[chip]]
+name = 'a02yyuw'
+binary = 'chips/a02yyuw.chip.wasm'

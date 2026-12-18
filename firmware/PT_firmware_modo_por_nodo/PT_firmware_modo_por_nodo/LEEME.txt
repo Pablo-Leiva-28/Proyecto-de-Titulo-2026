@@ -1,0 +1,195 @@
+Modo MANUAL/AUTO independiente por nodo + Wi-Fi de casa — banco PT
+==================================================================
+Fecha: 27-11-2026 (America/Santiago)
+Este paquete REEMPLAZA a PT_firmware_wifi_casa.zip (ya trae esos cambios).
+Base: GRE-13 (pronóstico en MANUAL, PTF1, CSV serie) + ambiental de la APK
+exterior (GRE-14) + red de casa. No se deshace nada de eso.
+
+QUÉ PEDISTE
+Probar con el AMBIENTAL en AUTOMÁTICO (ventiladores y calefactor solos) y el
+ACUÁTICO en MANUAL (bombas apagadas). Antes no se podía: el acuático mandaba
+el modo de los dos y cada ~1 s le copiaba su modo al ambiental.
+
+QUÉ ACTUADOR ES DE QUÉ NODO
+  ACUÁTICO (placa PT_ACUATICO):  bomba 1 filtrado GPIO25, bomba 2 llenado GPIO26,
+                                 bomba 3 vaciado GPIO27, humidificador 12 V GPIO14
+                                 (en el código se llama kPinValve, pero es el
+                                 humidificador; no hay válvula aparte).
+  AMBIENTAL (placa PT_AMBIENTAL): FAN 1 entrada GPIO25, FAN 2 extracción GPIO26,
+                                 calefactor PTC 12 V GPIO27 (siempre con FAN 1,
+                                 70 % de cada 10 s). No hay Peltier en este
+                                 firmware.
+  EXTERIOR: solo el DS18B20, sin actuadores.
+El modo de cada nodo manda solo SUS actuadores. Ojo: el humidificador es del
+acuático, así que con el acuático en MANUAL el humidificador solo se mueve con
+HUMID 0/1.
+
+CÓMO FUNCIONA AHORA
+  - Cada nodo tiene su AUTO/MANUAL y lo guarda en su NVS. Al encender, cada uno
+    vuelve a su último modo.
+      Acuático sin dato en NVS: MANUAL (igual que siempre).
+      Ambiental sin dato en NVS: MANUAL (era lo que te quedaba al encender con
+      el modo global, porque el acuático lo bajaba a MANUAL).
+  - El acuático ya NO le copia su modo al ambiental. Solo le entrega un AUTO x
+    cuando tú lo pides para el ambiental, y reintenta hasta 5 min hasta que el
+    ambiental lo confirma en su reporte ESP-NOW. Después no lo vuelve a tocar.
+  - Una orden PUMP/HUMID pasa a MANUAL solo al acuático. Una orden FAN/HEAT pasa
+    a MANUAL solo al ambiental.
+  - El pronóstico (t_hat_c, t_ext_prev_c, t_ext_hat_c) se publica en los dos
+    modos. En AUTO el ambiental lo usa para el calefactor como antes; en MANUAL
+    no mueve nada.
+  - La línea csv del serie del ambiental: la columna "auto" es el modo propio
+    del ambiental (ya lo era; ahora nadie se lo cambia por detrás).
+  - Los paquetes ESP-NOW no cambiaron: PTA1 sigue con tope de 240 B (ya traía
+    "auto" del ambiental) y PTF1 igual. La orden de modo al ambiental va por
+    HTTP de PT-ACUATICO (192.168.4.2/api/cmd), como ya iba la de FAN/HEAT; no
+    hizo falta otro paquete.
+  - Si algún día quieres volver al modo global de antes: en el wifi_secrets.h
+    del acuático agrega  #define PT_MODO_GLOBAL 1  y vuelve a flashear.
+    Y si no quieres que el acuático recuerde AUTO después de un corte de luz:
+    #define PT_ACU_MODO_NVS 0  (arranca siempre en MANUAL).
+
+PASOS PARA TU PRUEBA (ambiental AUTO + acuático MANUAL)
+Con el PC en la Wi-Fi de casa (no pide token):
+
+  Ver los modos:
+    http://pt-acuatico.local/api/modo
+
+  Acuático en MANUAL (bombas apagadas):
+    http://pt-acuatico.local/api/modo?nodo=acuatico&auto=0
+
+  Ambiental en AUTOMÁTICO:
+    http://pt-acuatico.local/api/modo?nodo=ambiental&auto=1
+
+  Los puedes pegar en el navegador, o con curl en PowerShell/CMD:
+    curl "http://pt-acuatico.local/api/modo?nodo=acuatico&auto=0"
+    curl "http://pt-acuatico.local/api/modo?nodo=ambiental&auto=1"
+    curl "http://pt-acuatico.local/api/modo"
+  Si .local no resuelve, cambia pt-acuatico.local por la IP de casa del
+  acuático (sale en su serie: "sta: red de casa conectada ... ip=...").
+
+  Respuesta esperada al consultar, unos 2–3 s después:
+    {"ok":true,"modo_por_nodo":1,"auto_acu":0,"auto_amb":1,"amb_pendiente":null}
+  "amb_pendiente":1 = el acuático todavía está entregando el AUTO 1 al
+  ambiental (ambiental sin enlace en ese momento); lo sigue intentando.
+
+Con el PC o el celular en PT-ACUATICO hay que agregar tu token:
+    http://192.168.4.1/api/modo?nodo=ambiental&auto=1&k=TU_TOKEN
+    http://192.168.4.1/api/modo?nodo=acuatico&auto=0&k=TU_TOKEN
+(TU_TOKEN = el PT_API_TOKEN de tu wifi_secrets.h. No lo compartas.)
+
+Otras formas que también sirven:
+    /api/cmd?c=AUTO%201&nodo=ambiental          (acuático, misma regla de token)
+    /api/cmd?c=AUTO%200&nodo=acuatico
+    http://192.168.4.2/api/cmd?c=AUTO%201&k=TU_TOKEN   (directo al ambiental, solo en PT-ACUATICO)
+    Monitor serie del ambiental: AUTO 1     Monitor serie del acuático: AUTO 0
+Como cada nodo lo guarda en NVS, después de un corte de luz quedan igual.
+
+ENDPOINTS Y CAMPOS (para la app o el script)
+  GET /api/modo                         -> {"ok","modo_por_nodo","auto_acu","auto_amb","amb_pendiente"}
+  GET /api/modo?nodo=X&auto=0|1         -> fija; X = acuatico | ambiental | ambos
+                                           (también acepta acu/agua, amb/aire, todos)
+  /api/cmd?c=AUTO 0|1[&nodo=X]          sin nodo = LOS DOS (como antes)
+  /api/amb/cmd?c=AUTO 0|1[&nodo=X]      sin nodo = LOS DOS (como antes); nodo=ambiental solo ese
+  Permisos: igual que /api/cmd (token, o sin token desde la red de casa).
+
+  /api/state, campos NUEVOS (no se quitó ni se renombró ninguno):
+    auto_acu        AUTO del acuático (= "auto" de arriba, que sigue igual)
+    auto_amb        AUTO del ambiental (= amb.auto; null si el ambiental no tiene enlace fresco)
+    modo_por_nodo   1 con este firmware (0 si se compila con PT_MODO_GLOBAL 1)
+  Se mantienen: auto (acuático), amb.auto (ambiental), amb.* del pronóstico, etc.
+
+LA APK (la que estás cambiando tú en Cursor)
+  - Sin cambios en la app, el botón Manual/Automático sigue siendo GLOBAL:
+    manda AUTO x a /api/cmd y a /api/amb/cmd sin "nodo", y eso cambia los dos.
+  - Ojo: la app considera "manual" si CUALQUIERA de los dos está en 0
+    (auto == 0 || amb.auto == 0). En tu prueba la app va a mostrar MANUAL y
+    dejar los interruptores activos. Si tocas un interruptor de ventilador o
+    calefactor, el AMBIENTAL pasa a MANUAL (así está hecho el firmware). Para
+    la prueba, no toques los interruptores del aire; las bombas sí puedes
+    tocarlas (son del acuático, que ya está en manual).
+  - Para poner un botón por nodo en la app:
+      leer   auto_acu (o auto)  y  auto_amb (o amb.auto)
+      enviar GET /api/modo?nodo=acuatico&auto=0|1
+             GET /api/modo?nodo=ambiental&auto=0|1
+      con el mismo token/cabecera X-PT-Key que ya usa enviarOrden. O, si
+      prefieres no tocar rutas, /api/cmd con c=AUTO x y nodo=...
+      Y separar "manual" en dos: manualAgua = auto_acu == 0 (bombas, humidificador)
+      y manualAire = auto_amb == 0 (FAN 1, FAN 2, calefactor).
+
+QUÉ ARCHIVOS VAN EN QUÉ CARPETA (D:\PT\Firmware_finales)
+  PT_Acuatico/net_link.h              -> PT_Acuatico\  (reemplaza)
+  PT_Acuatico/PT_Acuatico.ino         -> PT_Acuatico\  (reemplaza)
+  PT_Acuatico/wifi_secrets.example.h  referencia; NO lo copies encima de tu wifi_secrets.h
+  PT_Ambiental/PT_Ambiental.ino       -> PT_Ambiental\ (reemplaza; único que cambió)
+  PT_Ambiental/env_logic.h, env_logic.cpp, net_link.h
+                                      -> PT_Ambiental\ (los mismos de la APK exterior;
+                                         van por si acaso, para que la carpeta quede igual)
+  PT_Exterior_opcional/*              solo si tu exterior NO se une a PT-ACUATICO (ver abajo)
+  registrador/pt_prediccion_vs_real.py y LEEME_registrador.txt
+                                      -> C:\Users\pablo\Downloads\PT_prediccion_vs_real\pt_pred_vs_real\
+  registrador/iniciar_registro_pt.bat -> misma carpeta (versión red de casa; edita set "PT_IP=...")
+  No copies wifi_secrets.h de ningún lado: usa el tuyo.
+
+ORDEN PARA FLASHEAR (placa "ESP32 Dev Module", cierra el monitor serie antes)
+  1. Exterior: solo si aplica (ver nota del canal). Si no, no lo toques.
+  2. Ambiental: SÍ (cambió PT_Ambiental.ino).
+  3. Acuático: SÍ.
+  Hay que flashear LOS DOS: un acuático viejo le seguiría copiando su modo al
+  ambiental nuevo.
+
+     arduino-cli compile --fqbn esp32:esp32:esp32 PT_Ambiental
+     arduino-cli upload  --fqbn esp32:esp32:esp32 -p COMx PT_Ambiental
+     arduino-cli compile --fqbn esp32:esp32:esp32 PT_Acuatico
+     arduino-cli upload  --fqbn esp32:esp32:esp32 -p COMy PT_Acuatico
+
+  Enciende primero el acuático, luego el ambiental y el exterior. En el serie
+  verás "nvs: modo acuatico=..." y "nvs: modo ambiental=...". La primera vez
+  los dos parten en MANUAL; después manda los dos enlaces de arriba.
+
+SCRIPT (registrador)
+  Comando (PC en la red de casa):
+    py -3 pt_prediccion_vs_real.py --registrar --url http://pt-acuatico.local/api/state --intervalo-s 120 --salida registro_pt_modos.csv
+  El CSV suma al final modo_acu y modo_amb (1 = AUTO, 0 = MANUAL); "auto"
+  sigue igual. Si sigues con un registro_pt.csv que ya empezaste, el script
+  respeta sus columnas viejas y avisa una vez (no se descuadra el archivo);
+  para tener las dos columnas nuevas usa otro --salida, como el de arriba.
+  Si usas el .bat, cambia ahí registro_pt.csv por registro_pt_modos.csv si
+  quieres las columnas nuevas.
+
+RED DE CASA (lo del paquete anterior, resumido)
+  - En tu wifi_secrets.h del acuático: PT_WIFI_SSID "TuRed", PT_WIFI_PASS
+    "TuClave", y opcional #define PT_HOME_WIFI_ENABLED 1 (0 = solo PT-ACUATICO).
+  - Solo 2,4 GHz y WPA2 (o mixto WPA2/WPA3). 5 GHz, solo WPA3 o portal no sirven.
+  - El arranque no espera a la red de casa; si no está o se cae, se reintenta
+    sola (30 s, 1, 2, 4 y luego cada 5 min). 1 de cada 4 reintentos barre
+    todos los canales (2–3 s sin ESP-NOW).
+  - IP: serie del acuático ("sta: red de casa conectada ... ip=..."), lista
+    de equipos del router o http://pt-acuatico.local. Resérvala en el router.
+  - Canal: PT-ACUATICO y ESP-NOW quedan en el canal del router. El ambiental
+    lo sigue solo. El exterior lo sigue solo si se une a PT-ACUATICO (su serie
+    dice "wifi: unido a PT-ACUATICO"); si no, usa PT_Exterior_opcional/ (armado
+    sobre la versión del 20-11 que tenía guardada; respalda la tuya antes).
+    Fija el canal del router en 1, 6 u 11 si lo tienes en automático.
+  - Sin red de casa todo funciona como antes por 192.168.4.1.
+
+COMPILACIÓN (27-11-2026 18:19 America/Santiago)
+  arduino-cli 1.3.1, core esp32:esp32 4.0.0, fqbn esp32:esp32:esp32,
+  partición default 4 MB (máx. programa 1 310 720 B). Sin errores.
+  Acuático:  1 222 197 B (93 %)  RAM 55 864 B (17 %)  (GRE-13: 1 218 105 B; quedan ~86 KB)
+  Ambiental:   500 625 B (38 %)  RAM 34 528 B (10 %)
+  Exterior opcional: 443 945 B (33 %)
+  Acuático con PT_MODO_GLOBAL 1 también compila (1 221 857 B).
+  Detalle en compilacion/compile.log. Probado en PC: el script con un estado
+  de ejemplo (CSV nuevo con modo_acu/modo_amb y CSV viejo sin descuadrarse) y
+  el análisis --reentrenar. El firmware no se probó en placa: revisa el serie
+  la primera vez.
+
+CONTENIDO
+  LEEME.txt
+  PT_Acuatico/  PT_Ambiental/  PT_Exterior_opcional/
+  registrador/           script, LEEME del script, .bat de arranque
+  diffs/                 cambios línea por línea (desde GRE-13 / GRE-14)
+  respaldo_originales/   acuático GRE-13, ambiental GRE-14, script y LEEME de antes
+  compilacion/compile.log
+No hay wifi_secrets.h ni claves en este paquete.

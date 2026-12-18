@@ -1,0 +1,206 @@
+Comparación predicción vs realidad y reentrenamiento — banco PT (Bará)
+======================================================================
+
+Qué hace este paquete
+---------------------
+Un solo script en Python, listo para Windows:
+
+  1) Registrar, a un intervalo fijo, la temperatura interior, la exterior
+     y (si viene) la predicción, porque hoy no hay un historial persistente.
+  2) Armar una tabla comparativa predicción vs realidad (Excel + CSV),
+     con MAE, RMSE, MAPE y gráficos.
+  3) Medir cómo la temperatura exterior influye en la interior
+     (correlación cruzada y retraso).
+  4) Con --reentrenar, reajustar un AR(2) y un ARX por mínimos cuadrados,
+     compararlos con el AR(2) documentado en un tramo de prueba, y exportar
+     los coeficientes nuevos (incluido un fragmento C, por si más adelante
+     se quieren pegar en el firmware).
+
+No modifica el firmware ni publica el tablero. No guarda claves.
+
+
+Sensores: qué es interior y qué es exterior
+-------------------------------------------
+En el firmware actual (Firmware_finales / nodo ambiental + acuático + NODO_EXT):
+
+  T interior (aire de la cápsula acrílica)
+      Sensor SHT30 del nodo ambiental, I²C pines 21/22.
+      En el JSON: amb.temp_c  (y amb.air = "OK" si la lectura es válida).
+      Esta es la temperatura que usa el control del calefactor y el cruce
+      de la predicción.
+
+  T exterior (fuera de la cápsula)
+      Sensor DS18B20 del nodo NODO_EXT (segunda placa acuática, GPIO 4).
+      Llega al ambiental por ESP-NOW (trama PTE1 {"t_ext_c": ...}).
+      En el JSON: amb.t_ext_c, o bien ext.temp_c si el acuático ya arma
+      el objeto "ext" (firmware con nodo exterior).
+      El ambiental guarda además t_ext de hace ~1 h (NVS) para la red.
+
+  T agua (no es el aire interior)
+      Sensor DS18B20 del nodo acuático (GPIO 4 de esa placa).
+      En el JSON: temp_c de primer nivel, junto a temp / temp_band.
+      El tablero a veces llama "interior − exterior" al delta del agua
+      contra el exterior (delta_int_ext_c). Este script trata el agua
+      como una serie aparte; el análisis ext→int usa el aire de la cápsula.
+
+  Predicción publicada
+      amb.t_hat_c. El firmware NO usa el AR(2) para actuar. Usa una MLP
+      (pesos en forecast_weights.h, entrenada con temperatura horaria de
+      Santiago, Open-Meteo, 16-11-2025 a 21-11-2026): entradas t_ext ahora
+      y t_ext hace ~1 h; salidas +1 h, +3 h y +6 h de T exterior. Luego
+      cruza al aire de la cápsula:
+
+          t_hat = t_int + (t_ext_hat − t_ext)
+
+      Importante: en modo MANUAL el firmware no calcula t_hat_c (queda
+      null). El script puede recalcular esa predicción y también el AR(2)
+      documentado:
+
+          T̂(t+1) = 0,5475 + 1,78306·T(t) − 0,81602·T(t−1)
+          (MAE 0,52 °C y RMSE 0,73 °C en su entrenamiento original,
+          no en esta corrida).
+
+El informe del título también describe una MLP más grande (ventana de 12 h
+y varias variables de Búzios). Esa no es la que corre hoy en el ESP32.
+
+
+De dónde salen los datos (y por qué hay que registrarlos)
+---------------------------------------------------------
+  * El tablero en Vercel (https://pt-banco-acuatico.vercel.app) solo guarda
+    la ÚLTIMA lectura en banco/latest.json. GET /api/state devuelve
+    { ok, state, received_at, age_s }. No hay historial en el servidor.
+  * El preview (pt-banco-acuatico-g2ngsls5n-...) no se usó como fuente;
+    su /api/state respondió error de función.
+  * El ESP32 anfitrión (PT-ACUATICO, http://192.168.4.1/api/state) entrega
+    el mismo JSON (acuático + campo "amb"), pero tampoco lo archiva.
+  * No hay CSV en la SD ni una tabla histórica en Supabase para este banco.
+  * Al consultar el panel el 27-11-2026 00:27 America/Santiago, la última
+    muestra era del 26-11-2026 18:49 America/Santiago, en AUTO=0, sin
+    enlace del ambiental y sin temperaturas válidas. No hay serie real
+    con la que probar el análisis; la entrega incluye una corrida de
+    EJEMPLO SINTÉTICO, claramente rotulada.
+
+Por eso el modo --registrar consulta el API cada 1–5 min y agrega una
+fila a un CSV en el PC. Esa es la base para la tabla y el reentrenamiento.
+
+
+Corrida baseline que pidió Pablo (solo sensores, actuadores apagados)
+---------------------------------------------------------------------
+Objetivo: ver cómo la temperatura exterior mueve la interior, sin
+calefactor, ventiladores, humidificador ni bombas.
+
+  1. Dejar ambos nodos en MANUAL: AUTO 0. No encender FAN, FAN2, HEAT
+     ni las bombas. HUMIDEN en 0.
+  2. Confirmar que NODO_EXT está midiendo y que el ambiental recibe t_ext
+     (en el JSON debe aparecer amb.t_ext_c o ext.temp_c, y amb.temp_c).
+  3. En el PC, con Python 3 y las librerías de requirements.txt:
+
+       py -3 -m pip install -r requirements.txt
+
+     NUEVO (27-11-2026, paquete PT_firmware_wifi_casa.zip): si el acuático
+     está unido a la Wi-Fi de tu casa, el PC se queda en tu red normal (con
+     internet) y lee directo al acuático:
+
+       py -3 pt_prediccion_vs_real.py --registrar --url http://pt-acuatico.local/api/state --intervalo-s 120 --salida registro_pt.csv
+
+     Si pt-acuatico.local no resuelve en el PC, usa la IP que imprime el
+     monitor serie del acuático ("sta: red de casa conectada canal=.. ip=..."),
+     por ejemplo:
+
+       py -3 pt_prediccion_vs_real.py --registrar --url http://192.168.1.50/api/state --intervalo-s 120 --salida registro_pt.csv
+
+     Conviene reservar esa IP en el router (DHCP estática) para que no cambie.
+     Para el arranque automático usa iniciar_registro_pt.bat de la carpeta
+     registrador/ del zip (o /workspace/pt_autoinicio/red_casa/): espera 60 s,
+     prueba pt-acuatico.local, luego la IP de PT_IP y al final 192.168.4.1,
+     y sigue agregando filas al mismo registro_pt.csv (columna "fuente"
+     indica qué dirección se usó). Edita la línea set "PT_IP=..." con tu IP.
+
+     Si el PC está en la Wi-Fi PT-ACUATICO (sigue funcionando igual, no depende
+     de la red de casa ni del ingest a Vercel):
+
+       py -3 pt_prediccion_vs_real.py --registrar --url http://192.168.4.1/api/state --intervalo-s 120 --salida registro_pt.csv
+
+     Si los nodos publican al tablero y el PC está en otra red:
+
+       py -3 pt_prediccion_vs_real.py --registrar --url https://pt-banco-acuatico.vercel.app/api/state --intervalo-s 120 --salida registro_pt.csv
+
+     MODO POR NODO (firmware PT_firmware_modo_por_nodo.zip): el CSV suma
+     dos columnas al final, modo_acu (AUTO del acuático, 1/0) y modo_amb
+     (AUTO del ambiental, 1/0). "auto" sigue igual que antes (el del
+     acuático si viene en el JSON). Si sigues escribiendo un registro_pt.csv
+     creado antes, el script respeta sus columnas viejas y avisa una vez;
+     para tener las dos columnas nuevas usa otro --salida (p. ej.
+     registro_pt_modos.csv). La línea csv del serie del ambiental ya traía
+     en "auto" el modo propio del ambiental.
+
+  4. Dejarlo 24–48 h (mejor 48 h, para ver dos ciclos diurnos). Intervalo
+     recomendado: 1 a 5 min (120 s es un buen punto). Ctrl+C termina.
+     También se puede pasar --duracion-h 48.
+  5. Analizar y reentrenar:
+
+       py -3 pt_prediccion_vs_real.py --entrada registro_pt.csv --reentrenar --salida informe_baseline
+
+El análisis, si la serie es más densa que 20 min, remuestrea a 60 min
+para compararla con los modelos vigentes (MLP y AR(2) son horarios).
+La correlación cruzada se calcula en el paso nativo (1–5 min) para ver
+mejor el retraso. Se puede forzar otro paso con --paso-min.
+
+
+Qué sale del análisis
+---------------------
+En la carpeta de salida:
+
+  comparacion_pred_vs_real.xlsx   hojas Resumen, Comparacion, Metricas,
+                                  Correlacion, Lecturas_paso, Reentreno
+  comparacion_pred_vs_real.csv    misma tabla (timestamp, real, predicho,
+                                  error, error absoluto, T_ext, T_agua)
+  predicciones_vs_real.png        series temporal
+  dispersion_pred_vs_real.png     predicho frente a real
+  correlacion_ext_int.png         retraso ext → int
+  resumen.txt                     texto con las métricas
+  coeficientes_nuevos.h           fragmento C (solo con --reentrenar)
+
+Modelos que se comparan:
+
+  * AR(2) documentado, sobre T_int, horizonte de un paso (1 h si se
+    remuestrea a 60 min).
+  * MLP del firmware + cruce a la cápsula, horizonte 1 h. Se recalcula
+    con los mismos pesos; no hace falta que t_hat_c venga en el JSON.
+  * t_hat_c del firmware, si está presente (solo en AUTO).
+  * Con --reentrenar:
+        AR(2)  T_int(t+1) = a + b1·T_int(t) + b2·T_int(t−1)
+        ARX    T_int(t+1) = a + b1·T_int(t) + b2·T_int(t−1) + c·T_ext(t)
+    Ajuste por mínimos cuadrados en el primer 75 % de la serie (orden
+    temporal, sin barajar) y métricas en el 25 % final. El coeficiente c
+    estima cuánto aporta el exterior a la interior, ya descontado el
+    propio pasado de la interior.
+
+
+Cómo probar el script ahora (sin serie real)
+--------------------------------------------
+  py -3 pt_prediccion_vs_real.py --ejemplo
+
+Genera ejemplos/serie_ejemplo.csv (48 h cada 5 min, actuadores en 0,
+interior que sigue al exterior con un retraso de ~2,6 h) y deja el
+informe en salida_ejemplo/. Está rotulado "EJEMPLO SINTÉTICO".
+
+
+Sugerencia de registro en el firmware (no se aplicó)
+----------------------------------------------------
+Para la corrida baseline sería útil, sin activar los actuadores:
+
+  * Calcular y publicar t_hat_c también en MANUAL (hoy queda null).
+  * Publicar t_ext_prev_c (la de hace ~1 h) y t_ext_hat_c, no solo el cruce.
+  * Opcional: una línea CSV por serie cada 1–5 min (tiempo, t_int, t_ext,
+    t_hat) en el monitor serie o en SD, para no depender del PC.
+
+Nada de eso se cambió en el firmware ni en el tablero.
+
+
+Requisitos
+----------
+  Python 3.10 o superior
+  pandas, numpy, matplotlib, openpyxl   (requirements.txt)
+
+En Windows: py -3 pt_prediccion_vs_real.py --help

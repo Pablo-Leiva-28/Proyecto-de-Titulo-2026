@@ -1,0 +1,8 @@
+Ganador en el tramo de prueba: mlp2_text
+RMSE 0.354528 °C, MAE 0.296503 °C, n=5
+Corte: 2026-11-28T15:29:38-03:00
+Manual: 2026-11-27T21:17:41-03:00 → 2026-11-28T21:33:37-03:00
+mlp2_text: RMSE 0.354528 MAE 0.296503 n=5
+persistencia: RMSE 0.441384 MAE 0.314000 n=5
+arx: RMSE 0.672770 MAE 0.546962 n=5
+mlp_ambiental: RMSE 3.156646 MAE 3.140476 n=5

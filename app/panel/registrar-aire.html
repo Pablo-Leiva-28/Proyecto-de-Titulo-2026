@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registrar aire</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; padding: 20px; background: #0c1c24; color: #e8f4f2; }
+    main { max-width: 36rem; margin: 0 auto; }
+    h1 { font-size: 1.4rem; margin: 0 0 0.4rem; }
+    p { line-height: 1.4; }
+    button { font-size: 1rem; padding: 0.8rem 1rem; border: 0; border-radius: 10px; background: #7fd1c4; color: #082018; }
+    #estado { margin-top: 1rem; padding: 0.8rem; border-radius: 10px; background: #14303a; min-height: 2.6rem; }
+    textarea { width: 100%; box-sizing: border-box; min-height: 16rem; margin-top: 1rem; font-family: monospace; font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Registrar aire</h1>
+    <p>Con el PC unido a PT-ACUATICO, esta página lee cada segundo la temperatura del ambiental y arma el CSV.</p>
+    <button id="bajar" type="button">Descargar CSV</button>
+    <p id="estado">Todavía no se ha leído el nodo.</p>
+    <textarea id="csv" readonly>t_ms,T_C</textarea>
+  </main>
+  <script>
+    const ESTADO = "http://192.168.4.1/api/state";
+    const estado = document.getElementById("estado");
+    const caja = document.getElementById("csv");
+    let filas = 0;
+    let ocupado = false;
+
+    function temperaturaDe(estadoNodo) {
+      const amb = estadoNodo && estadoNodo.amb;
+      if (!amb || amb.link !== "ok" || amb.air !== "OK") return null;
+      const t = Number(amb.temp_c);
+      if (!Number.isFinite(t) || t <= -900 || t > 125) return null;
+      return t;
+    }
+
+    function decir(texto) {
+      estado.textContent = texto + " Filas guardadas: " + filas + ".";
+    }
+
+    async function leer() {
+      if (ocupado) return;
+      ocupado = true;
+      try {
+        const res = await fetch(ESTADO, { cache: "no-store" });
+        if (!res.ok) {
+          decir("El nodo respondió " + res.status + " y no hay temperatura. No se agregó la fila.");
+          return;
+        }
+        const t = temperaturaDe(await res.json());
+        if (t === null) {
+          decir("No hay temperatura del ambiental. No se agregó la fila.");
+          return;
+        }
+        caja.value += "\n" + Date.now() + "," + t.toFixed(2);
+        filas += 1;
+        decir("Última temperatura: " + t.toFixed(2) + " °C.");
+      } catch (err) {
+        decir("No hubo respuesta del nodo. No se agregó la fila.");
+      } finally {
+        ocupado = false;
+      }
+    }
+
+    document.getElementById("bajar").addEventListener("click", () => {
+      const blob = new Blob([caja.value + "\n"], { type: "text/csv;charset=utf-8" });
+      const enlace = document.createElement("a");
+      enlace.href = URL.createObjectURL(blob);
+      enlace.download = "sht30_aire.csv";
+      enlace.click();
+      URL.revokeObjectURL(enlace.href);
+    });
+
+    leer();
+    setInterval(leer, 1000);
+  </script>
+</body>
+</html>

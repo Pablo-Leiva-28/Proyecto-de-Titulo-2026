@@ -1,0 +1,69 @@
+--- a/registrador/pt_prediccion_vs_real.py
++++ b/registrador/pt_prediccion_vs_real.py
+@@ -287,6 +287,9 @@
+         "t_hat_firmware_c": t_hat,
+         "delta_int_ext_c": delta,
+         "auto": _flag(state.get("auto") if "auto" in state else amb.get("auto")),
++        # Modo por nodo (firmware 27-11-2026). "auto" se mantiene como antes.
++        "modo_acu": _flag(state.get("auto_acu", state.get("auto")) if state.get("node") != "ambiental" else None),
++        "modo_amb": _flag(state.get("auto_amb") if "auto_amb" in state else amb.get("auto")),
+         "fan": _flag(amb.get("fan")),
+         "fan2": _flag(amb.get("fan2")),
+         "heater": _flag(amb.get("heater")),
+@@ -314,6 +317,7 @@
+     "t_agua_c", "t_hat_firmware_c",
+     "delta_int_ext_c", "auto", "fan", "fan2", "heater", "hum_pct", "co2_ppm",
+     "wifi", "amb_link", "fuente",
++    "modo_acu", "modo_amb",
+ ]
+ 
+ # Sinónimos por si el CSV viene de un export manual
+@@ -386,7 +390,7 @@
+     for dest in ("t_int_c", "t_ext_c", "t_ext_prev_c", "t_ext_hat_c", "t_agua_c", "t_hat_firmware_c"):
+         s = _col(df, dest)
+         out[dest] = [temp_valida(v) for v in s] if s is not None else np.nan
+-    for extra in ("auto", "fan", "fan2", "heater", "hum_pct", "delta_int_ext_c", "fuente"):
++    for extra in ("auto", "modo_acu", "modo_amb", "fan", "fan2", "heater", "hum_pct", "delta_int_ext_c", "fuente"):
+         if extra in df.columns:
+             out[extra] = df[extra]
+         elif extra not in out.columns:
+@@ -401,12 +405,26 @@
+ def append_csv(ruta: Path, fila: dict) -> None:
+     path = Path(ruta)
+     path.parent.mkdir(parents=True, exist_ok=True)
+-    row = {k: fila.get(k) for k in COLUMNAS}
+-    ts = row["timestamp"]
++    nuevo = not path.is_file()
++    columnas = COLUMNAS
++    if not nuevo:
++        # Un CSV ya empezado conserva sus columnas (si no, las filas nuevas quedarían
++        # desalineadas). modo_acu/modo_amb aparecen al empezar un archivo nuevo.
++        with open(path, "r", encoding="utf-8") as fh:
++            cab = fh.readline().strip().lstrip("\ufeff")
++        previas = [c for c in cab.split(",") if c]
++        if previas:
++            columnas = previas
++            faltan = [c for c in COLUMNAS if c not in previas]
++            if faltan and not getattr(append_csv, "_avisado", False):
++                append_csv._avisado = True
++                print(f"  aviso: {path.name} se creo antes y no tiene {', '.join(faltan)}; "
++                      "se siguen escribiendo sus columnas. Usa otro --salida para tenerlas.")
++    row = {k: fila.get(k) for k in columnas}
++    ts = row.get("timestamp")
+     if isinstance(ts, datetime):
+         row["timestamp"] = ts.isoformat(timespec="seconds")
+-    df = pd.DataFrame([row])
+-    nuevo = not path.is_file()
++    df = pd.DataFrame([row], columns=columnas)
+     df.to_csv(path, mode="a", header=nuevo, index=False, encoding="utf-8")
+ 
+ 
+@@ -833,7 +851,7 @@
+                 print(
+                     f"{ahora.strftime('%Y-%m-%d %H:%M:%S')} America/Santiago  "
+                     f"T_int={_fmt(ti)}  T_ext={_fmt(te)}  t_hat_fw={_fmt(th)}  "
+-                    f"auto={fila.get('auto')}  n={n_ok}"
++                    f"auto={fila.get('auto')}  acu={fila.get('modo_acu')}  amb={fila.get('modo_amb')}  n={n_ok}"
+                 )
+                 if ti is None and te is None:
+                     print("  aviso: esta muestra no trae T interior ni T exterior (¿nodos sin enlace?).")

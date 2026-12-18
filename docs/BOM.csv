@@ -1,0 +1,50 @@
+ref,valor,footprint,mpn,qty,proteus_buscar,si_no_existe,notas
+F1,5A T,portafusible,fusible 5A lento,1,FUSE,FUSE genérico VALUE=5,no usar 10 A
+Drev,SS54,SMA,SS54,1,SS54 o 1N5822,SCHOTTKY I>=3A,ánodo al fusible; cátodo a VCC_12V
+D1,SMAJ15A,SMA,SMAJ15A,1,SMAJ15A o P6KE15A,DIODE TVS 15V,cátodo a VCC_12V; ánodo a GND
+C1,2200uF/25V,radial,electro 25V,1,CAP-ELEC,CAP POLARIZED,no 16 V
+C2,470uF/25V,radial,,1,CAP-ELEC,CAP,Cin U2 V2.2 (V2.1 era 100u)
+C3,100nF,cerámico,,1,CAP,CAP,salida 6 V HF
+C4,100uF/16V,radial,,1,CAP-ELEC,CAP,salida 6 V
+C5,470uF/25V,radial,,1,CAP-ELEC,CAP,salida 6 V Cout
+C6,220uF/25V,radial,,1,CAP-ELEC,CAP,Cin U3 V2.2
+C7,100nF,cerámico,,1,CAP,CAP,salida 5 V HF
+C8,220uF/16V,radial,,1,CAP-ELEC,CAP,salida 5 V Cout V2.2
+C12,100nF,cerámico,,1,CAP,CAP,VIN U2 HF
+C13,100nF,cerámico,,1,CAP,CAP,VIN U3 HF
+U2,LM2596T-ADJ,TO-220,LM2596T-ADJ,1,LM2596 5 pines,LM2576 VALUE=LM2596-ADJ,no módulo 4 pines; ON/OFF a GND
+L2,33uH I>=3.5A,bobina/toroide,PENDIENTE_VERIFICACION,1,INDUCTOR 33u,INDUCTOR,entre SW y VCC_6V
+D8,1N5822 o 1N5825,DO-201,1N5822,1,SCHOTTKY,1N5822,catch 6 V; cátodo a SW
+R15,1.00k 1%,axial,1.00k,1,RES 1k,RES,FB 6 V a GND (TI R1)
+R16,3.92k 1%,axial,3.92k,1,RES 3.92k,3.9k 1%,FB 6 V desde VCC_6V (TI R2)
+C10,3.3nF,cerámico,3.3n,1,CAP 3.3n,CAP,CFF paralelo R16
+U3,LM2596T-ADJ,TO-220,LM2596T-ADJ,1,LM2596 5 pines,igual U2,riel 5 V
+L3,33uH I>=3.5A,bobina/toroide,PENDIENTE_VERIFICACION,1,INDUCTOR 33u,INDUCTOR,entre SW y VCC_5V
+D9,1N5822,DO-201,1N5822,1,SCHOTTKY,1N5822,catch 5 V; cátodo a SW
+R17,1.00k 1%,axial,1.00k,1,RES 1k,RES,FB 5 V a GND
+R18,3.09k 1%,axial,3.09k,1,RES 3.09k,3.01k 1%,FB 5 V desde VCC_5V
+C11,4.7nF,cerámico,4.7n,1,CAP 4.7n,CAP,CFF paralelo R18; interpolado tabla 9-6
+ESP1,ESP32-WROOM-32E-N4,módulo SMD,ESP32-WROOM-32E-N4,1,ESP32-WROOM-32E,ESP32 DEV KIT solo referencia,3V3=LDO; no VCC_5V al pin 3V3
+U4,AMS1117-3.3,SOT-223,AMS1117-3.3,1,LM1117DT-3.3,REGULATOR VALUE AMS1117-3.3,5 V→3V3 MCU; no 78xx
+C14,22uF/16V,radial o tántalo,,1,CAP-ELEC 22u,CAP polarized,Cout U4
+C15,22uF/16V,radial,,1,CAP-ELEC 22u,CAP polarized,junto a pin 3V3 WROOM
+C16,100nF,cerámico,,2,CAP 100n,CAP,U4 out y pin 3V3 módulo
+R_EN,10k,axial,10k,1,RES 10k,RES,EN a 3V3
+C_EN,1uF,cerámico,1u,1,CAP 1u,CAP,EN a GND
+R_BOOT,10k,axial,10k,1,RES 10k,RES,IO0 a 3V3
+Q1-Q4,IRLZ44N,TO-220,IRLZ44N,4,IRLZ44N,"NMOS logic-level Vth<2V",low-side
+D2-D5,1N5408,DO-201,1N5408,4,1N5408,DIODE 3A,flyback; cátodo a VCC de la carga
+R1 R3 R5 R7,100,axial,100,4,RES,RES,gate
+R2 R4 R6 R8,100k,axial,100k,4,RES,RES,pulldown GPIO-GND
+R9,10k,axial,10k,1,RES,RES,Echo serie
+R10,20k,axial,20k,1,RES,RES,Echo a GND
+R11,4.7k,axial,4.7k,1,RES,RES,1-Wire a 3V3
+R13,10k,axial,10k,1,RES,RES,turbidez serie
+R14,15k,axial,15k,1,RES,RES,turbidez a GND
+C9,10uF/16V,cerámico o electro,10u,1,CAP,CAP,paralelo a R14
+U_US,HC-SR04,módulo,HC-SR04,1,HC-SR04,ULTRASONIC 4 pines,VCC=5V
+U_TEMP,DS18B20,TO-92,DS18B20,1,DS18B20,1WIRE TEMP,VDD=3V3
+U_TURB,turbidez 5V,módulo,PENDIENTE_VERIFICACION,1,SENSOR ANALOG 3 pines,HEADER 3 y etiq. TURB,AOUT 0-5 V
+PUMP1-3,motor 6V,,PENDIENTE_VERIFICACION,3,MOTOR,MOTOR,solo 6 V I<=1A
+VALVE,solenoide 12V,,PENDIENTE_VERIFICACION,1,INDUCTOR o SOLENOID,INDUCTOR,12 V I<=0.8A
+J1,bornas 12V,TBLOCK-I2,,1,TERMINAL,CONNECTOR 2,fuente

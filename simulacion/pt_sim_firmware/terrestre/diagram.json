@@ -1,0 +1,533 @@
+{
+ "version": 1,
+ "author": "PT HIPI02 - nodo ambiental (simulacion)",
+ "editor": "wokwi",
+ "parts": [
+  {
+   "type": "board-esp32-devkit-c-v4",
+   "id": "esp",
+   "top": 0,
+   "left": 0,
+   "attrs": {}
+  },
+  {
+   "type": "chip-sht30",
+   "id": "sht30",
+   "top": -150,
+   "left": -220,
+   "attrs": {
+    "temperature": "20",
+    "humidity": "50"
+   }
+  },
+  {
+   "type": "chip-scd41",
+   "id": "scd41",
+   "top": -40,
+   "left": -220,
+   "attrs": {
+    "co2": "800"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "r_sda",
+   "top": -110,
+   "left": 150,
+   "rotate": 90,
+   "attrs": {
+    "value": "4700"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "r_scl",
+   "top": -110,
+   "left": 180,
+   "rotate": 90,
+   "attrs": {
+    "value": "4700"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_Q1",
+   "top": -80,
+   "left": 300,
+   "attrs": {
+    "text": "Q1 IRLZ44N\nGPIO25 -> FAN1 (vent. principal)\n12 V"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rg_Q1",
+   "top": -20,
+   "left": 300,
+   "rotate": 0,
+   "attrs": {
+    "value": "100"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rpd_Q1",
+   "top": 20,
+   "left": 300,
+   "rotate": 90,
+   "attrs": {
+    "value": "100000"
+   }
+  },
+  {
+   "type": "wokwi-relay-module",
+   "id": "Q1",
+   "top": 70,
+   "left": 300,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-led",
+   "id": "load_Q1",
+   "top": 170,
+   "left": 320,
+   "attrs": {
+    "color": "green",
+    "label": "FAN1 (vent. principal)"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rl_Q1",
+   "top": 240,
+   "left": 300,
+   "rotate": 90,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "td_Q1",
+   "top": 170,
+   "left": 370,
+   "attrs": {
+    "text": "D5 1N5408\n(flyback, no simulado)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_Q2",
+   "top": -80,
+   "left": 470,
+   "attrs": {
+    "text": "Q2 IRLZ44N\nGPIO26 -> FAN2 (extraccion)\n12 V"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rg_Q2",
+   "top": -20,
+   "left": 470,
+   "rotate": 0,
+   "attrs": {
+    "value": "100"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rpd_Q2",
+   "top": 20,
+   "left": 470,
+   "rotate": 90,
+   "attrs": {
+    "value": "100000"
+   }
+  },
+  {
+   "type": "wokwi-relay-module",
+   "id": "Q2",
+   "top": 70,
+   "left": 470,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-led",
+   "id": "load_Q2",
+   "top": 170,
+   "left": 490,
+   "attrs": {
+    "color": "yellow",
+    "label": "FAN2 (extraccion)"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rl_Q2",
+   "top": 240,
+   "left": 470,
+   "rotate": 90,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "td_Q2",
+   "top": 170,
+   "left": 540,
+   "attrs": {
+    "text": "D6 1N5408\n(flyback, no simulado)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_Q3",
+   "top": -80,
+   "left": 640,
+   "attrs": {
+    "text": "Q3 IRLZ44N\nGPIO27 -> HEAT PTC 50W\n12 V, ~4,2 A: cablear fuera de placa"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rg_Q3",
+   "top": -20,
+   "left": 640,
+   "rotate": 0,
+   "attrs": {
+    "value": "100"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rpd_Q3",
+   "top": 20,
+   "left": 640,
+   "rotate": 90,
+   "attrs": {
+    "value": "100000"
+   }
+  },
+  {
+   "type": "wokwi-relay-module",
+   "id": "Q3",
+   "top": 70,
+   "left": 640,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-led",
+   "id": "load_Q3",
+   "top": 170,
+   "left": 660,
+   "attrs": {
+    "color": "red",
+    "label": "HEAT PTC 50W"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rl_Q3",
+   "top": 240,
+   "left": 640,
+   "rotate": 90,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "td_Q3",
+   "top": 170,
+   "left": 710,
+   "attrs": {
+    "text": "D7 1N5408\n(flyback, no simulado)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_power",
+   "top": -330,
+   "left": 300,
+   "attrs": {
+    "text": "BLOQUES NO SIMULADOS (solo referencia, ver docs/):\nFUENTE 12V -> FUSEHO 5A lento -> D1 (~3 A) -> riel 12 V (FAN1, FAN2, HEAT)\nriel 12 V -> U2 LM2596 -> 5 V -> ESP32 VIN, SHT30, SCD41\nPistas 0,254 mm (max ~1 A)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_title",
+   "top": -380,
+   "left": 300,
+   "attrs": {
+    "text": "PT nodo AMBIENTAL  |  Qn = rele como sustituto del MOSFET (Wokwi no tiene MOSFET); LED = carga"
+   }
+  }
+ ],
+ "connections": [
+  [
+   "esp:TX",
+   "$serialMonitor:RX",
+   "",
+   []
+  ],
+  [
+   "esp:RX",
+   "$serialMonitor:TX",
+   "",
+   []
+  ],
+  [
+   "sht30:VCC",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "sht30:GND",
+   "esp:GND.1",
+   "black",
+   []
+  ],
+  [
+   "sht30:SDA",
+   "esp:21",
+   "blue",
+   []
+  ],
+  [
+   "sht30:SCL",
+   "esp:22",
+   "orange",
+   []
+  ],
+  [
+   "scd41:VCC",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "scd41:GND",
+   "esp:GND.1",
+   "black",
+   []
+  ],
+  [
+   "scd41:SDA",
+   "esp:21",
+   "blue",
+   []
+  ],
+  [
+   "scd41:SCL",
+   "esp:22",
+   "orange",
+   []
+  ],
+  [
+   "r_sda:1",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "r_sda:2",
+   "esp:21",
+   "blue",
+   []
+  ],
+  [
+   "r_scl:1",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "r_scl:2",
+   "esp:22",
+   "orange",
+   []
+  ],
+  [
+   "esp:25",
+   "rg_Q1:1",
+   "green",
+   []
+  ],
+  [
+   "rg_Q1:2",
+   "rpd_Q1:1",
+   "green",
+   []
+  ],
+  [
+   "rpd_Q1:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "rg_Q1:2",
+   "Q1:IN",
+   "green",
+   []
+  ],
+  [
+   "Q1:VCC",
+   "esp:5V",
+   "red",
+   []
+  ],
+  [
+   "Q1:GND",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "Q1:COM",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "Q1:NO",
+   "load_Q1:A",
+   "green",
+   []
+  ],
+  [
+   "load_Q1:C",
+   "rl_Q1:1",
+   "black",
+   []
+  ],
+  [
+   "rl_Q1:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "esp:26",
+   "rg_Q2:1",
+   "yellow",
+   []
+  ],
+  [
+   "rg_Q2:2",
+   "rpd_Q2:1",
+   "yellow",
+   []
+  ],
+  [
+   "rpd_Q2:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "rg_Q2:2",
+   "Q2:IN",
+   "yellow",
+   []
+  ],
+  [
+   "Q2:VCC",
+   "esp:5V",
+   "red",
+   []
+  ],
+  [
+   "Q2:GND",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "Q2:COM",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "Q2:NO",
+   "load_Q2:A",
+   "yellow",
+   []
+  ],
+  [
+   "load_Q2:C",
+   "rl_Q2:1",
+   "black",
+   []
+  ],
+  [
+   "rl_Q2:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "esp:27",
+   "rg_Q3:1",
+   "red",
+   []
+  ],
+  [
+   "rg_Q3:2",
+   "rpd_Q3:1",
+   "red",
+   []
+  ],
+  [
+   "rpd_Q3:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "rg_Q3:2",
+   "Q3:IN",
+   "red",
+   []
+  ],
+  [
+   "Q3:VCC",
+   "esp:5V",
+   "red",
+   []
+  ],
+  [
+   "Q3:GND",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "Q3:COM",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "Q3:NO",
+   "load_Q3:A",
+   "red",
+   []
+  ],
+  [
+   "load_Q3:C",
+   "rl_Q3:1",
+   "black",
+   []
+  ],
+  [
+   "rl_Q3:2",
+   "esp:GND.2",
+   "black",
+   []
+  ]
+ ],
+ "dependencies": {}
+}

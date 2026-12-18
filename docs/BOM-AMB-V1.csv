@@ -1,0 +1,33 @@
+ref,valor,footprint,mpn,fabricante,proveedor,qty,second_source,notas
+F1,3A T,portafusible,fusible 3A lento,genérico,local,1,5A T solo si etiqueta de fans >0.5 A c/u,no copiar 5 A del acuático; no 10 A
+Drev,SS54,SMA,SS54,SMC/Vishay,local,1,1N5822 I>=3A,ánodo al fusible; cátodo a VCC_12V
+D1,SMAJ15A,SMA,SMAJ15A,Littelfuse,local,1,P6KE15A,cátodo a VCC_12V; ánodo a GND; PROHIBIDO P6KE68A
+C1,2200uF/25V,radial,E-cap 25V,genérico,local,1,,no 16 V
+C6,100uF/25V,radial,,genérico,local,1,,entrada LM3
+C7,100nF,cerámico,X7R,genérico,local,1,,salida 5 V HF
+C8,100uF/16V,radial,,genérico,local,1,,salida 5 V; rango TI 82-820 uF
+LM3,LM2596 5.00V,módulo,LM2596-ADJ,TI/clon módulo,local,1,LM2596-5.0 fijo,PROHIBIDO 7805; ajustar a 5.00 V con tester
+C10,10uF/16V,cerámico o electro,,genérico,local,1,,Cin U4
+U4,AMS1117-3.3,SOT-223 o módulo,AMS1117-3.3,AMS/clon,local,1,AP2112K-3.3 600mA,LDO sensores; NO el 3V3 del DevKit
+C11,22uF/16V,electro o tántalo,,genérico,local,1,,Cout AMS1117 (no cerámico solo)
+C12,100nF,cerámico,,genérico,local,1,,HF U4
+C13,10uF,cerámico X5R>=6.3V,,genérico,local,1,,VDD SCD41 (pico 205 mA)
+C14,100nF,cerámico,,genérico,local,1,,HF SCD41
+C15,100nF,cerámico,,genérico,local,1,,VDD SHT30 (DS §3.1)
+C16,100nF,cerámico,,genérico,local,0-1,,VDD BME680 si se monta
+C17,100nF,cerámico,,genérico,local,0-1,,VCC BH1750 si se monta
+ESP1,ESP32 DevKit,DevKit,ESP32-WROOM-32,Espressif,local,1,DevKitC USB-C o Micro-USB,VIN=VCC_5V; pin 5V USB=NC; 3V3 MCU no alimenta sensores
+Rpu1 Rpu2,4.7k,axial,4.7k 1/4W,genérico,local,2,10k si un solo sensor,a VCC_SENS_3V3; omitir si módulos ya traen y el bus queda <1 kΩ
+R1 R3 R5,100,axial,100,genérico,local,3,,gate MOSFET
+R2 R4 R6,100k,axial,100k,genérico,local,3,,pulldown GPIO-GND
+Q1 Q2 Q3,IRLZ44N,TO-220,IRLZ44N,Infineon,local,3,IRLB8721 si VDS(on)>0.15 V,low-side; Q3 DNP si no hay PTC
+D2 D3 D4,1N5408,DO-201,1N5408,ON/Vishay,local,3,1N5404,flyback; cátodo a VCC_12V; no PWM
+U_SHT,SHT30 I2C,módulo,SHT30-DIS-B,Sensirion,local,1,BME280 3.3 V (no 5 V),ADDR=GND → 0x44; no DHT22
+U_SCD,SCD41 I2C,módulo,SCD41,Sensirion,local,1,MH-Z19C original Winsen,0x62; VDD=3.3 V; ASC OFF en firmware; no MH-Z19B genérico
+U_BME,BME680 I2C,módulo,BME680,Bosch,local,0-1,omitir,P2; SDO=GND → 0x76; no montar con BME280; no MQ-135
+U_BH,BH1750 I2C,módulo,BH1750FVI,ROHM,local,0-1,omitir,P2; ADDR=GND → 0x23; VCC máx 3.6 V
+FAN1,ventilador 12V 80-120mm,2 pines,PENDIENTE_VERIFICACION,PENDIENTE,local,1,,I_nom≤0.50 A diseño; leer etiqueta
+FAN2,extractor 12V 80-120mm,2 pines,PENDIENTE_VERIFICACION,PENDIENTE,local,0-1,,P1; misma I
+HEAT,PTC 12V baja potencia,2 pines,PENDIENTE_VERIFICACION,PENDIENTE,local,0-1,,P2; no 220 V; I≤1 A diseño
+J1,bornas 12V,TBLOCK-I2,,genérico,local,1,,fuente
+R_EN,10k,axial,10k,genérico,local,0-1,,solo si el DevKit no trae pull-up EN

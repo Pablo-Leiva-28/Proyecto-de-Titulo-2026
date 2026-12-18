@@ -1,0 +1,13 @@
+--- a/PT_Exterior/PT_Exterior.ino
++++ b/PT_Exterior/PT_Exterior.ino
+@@ -103,8 +103,8 @@
+     Serial.println("actuadores forzados OFF (GPIO 25/26/27/14 en LOW). Sin bomba, valvula, turbidez ni A02.");
+     Serial.println("cmd serie: STATUS");
+     wdt_begin();
+-    net::begin(status_json);
+-    Serial.println("red: cliente de PT-ACUATICO con IP fija 192.168.4.3 · reporta a 192.168.4.1 /api/ext/report cada 5 s");
++    net::begin(status_json, [](float *c) { if (!g_temp_valid) return false; *c = g_temp_c; return true; });
++    Serial.println("red: cliente de PT-ACUATICO con IP fija 192.168.4.3 (sigue su canal) · PTE1 por ESP-NOW al ambiental cada 5 s");
+ }
+ 
+ void loop() {

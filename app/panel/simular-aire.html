@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simular aire</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; padding: 20px; background: #0c1c24; color: #e8f4f2; }
+    main { max-width: 28rem; margin: 0 auto; }
+    h1 { font-size: 1.4rem; margin: 0 0 0.4rem; }
+    p { line-height: 1.4; }
+    label { display: block; margin: 0.9rem 0 0.3rem; }
+    input { width: 100%; box-sizing: border-box; font-size: 1.1rem; padding: 0.6rem; border-radius: 8px; border: 0; }
+    .botones { display: flex; gap: 0.6rem; margin-top: 1rem; }
+    button { flex: 1; font-size: 1rem; padding: 0.8rem; border: 0; border-radius: 10px; background: #7fd1c4; color: #082018; }
+    button.parar { background: #f0c27a; }
+    #estado { margin-top: 1rem; padding: 0.8rem; border-radius: 10px; background: #14303a; min-height: 2.6rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Simular aire</h1>
+    <p>Únete a la red PT-ACUATICO y deja esta página abierta. Envía un reporte al nodo acuático, el mismo que mandaría el nodo de aire.</p>
+    <form id="form">
+      <label for="temp">Temperatura (°C)</label>
+      <input id="temp" name="temp" type="number" inputmode="decimal" step="0.1" value="23.5" required>
+      <label for="hum">Humedad (%)</label>
+      <input id="hum" name="hum" type="number" inputmode="decimal" step="0.1" value="55" required>
+      <label for="co2">CO₂ (ppm)</label>
+      <input id="co2" name="co2" type="number" inputmode="numeric" step="1" value="800" required>
+      <div class="botones">
+        <button type="submit">Enviar una vez</button>
+        <button id="repetir" type="button">Repetir cada segundo</button>
+      </div>
+    </form>
+    <p id="estado">Aún no se ha enviado nada.</p>
+  </main>
+  <script>
+    const CLAVE = ""; // completar en el banco; no versionar el token
+    const URL_REPORTE = "http://192.168.4.1/api/amb/report?k=" + encodeURIComponent(CLAVE);
+    const estado = document.getElementById("estado");
+    const boton = document.getElementById("repetir");
+    let timer = null;
+
+    function numero(id) {
+      return Number(document.getElementById(id).value);
+    }
+
+    function reporte() {
+      const temp = numero("temp");
+      const hum = numero("hum");
+      const co2 = numero("co2");
+      if (!Number.isFinite(temp) || !Number.isFinite(hum) || !Number.isFinite(co2)) return null;
+      if (hum < 0 || hum > 100 || co2 < 0) return null;
+      return {
+        node: "ambiental",
+        auto: 1,
+        fan: 0,
+        fan2: 0,
+        heater: 0,
+        heat_pwm_pct: 0,
+        temp_c: Math.round(temp * 100) / 100,
+        hum_pct: Math.round(hum * 10) / 10,
+        air: "OK",
+        co2_ppm: Math.round(co2),
+        co2: "OK",
+        run: "RUN",
+        health: "NORMAL",
+        fan_set: 0,
+        heat_set: 0
+      };
+    }
+
+    async function enviar() {
+      const cuerpo = reporte();
+      if (!cuerpo) {
+        estado.textContent = "Revisa los números: la humedad va de 0 a 100 y el CO₂ no puede ser negativo.";
+        return;
+      }
+      estado.textContent = "Enviando…";
+      try {
+        const res = await fetch(URL_REPORTE, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-PT-Key": CLAVE },
+          body: JSON.stringify(cuerpo),
+          cache: "no-store"
+        });
+        const texto = await res.text();
+        estado.textContent = res.ok
+          ? "El nodo respondió " + res.status + ". " + texto
+          : "El nodo respondió " + res.status + ", no aceptó el reporte. " + texto;
+      } catch (err) {
+        estado.textContent = "No hubo respuesta del nodo. Confirma que el celular está en PT-ACUATICO. " + err;
+      }
+    }
+
+    document.getElementById("form").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      enviar();
+    });
+
+    boton.addEventListener("click", () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+        boton.textContent = "Repetir cada segundo";
+        boton.classList.remove("parar");
+        return;
+      }
+      enviar();
+      timer = setInterval(enviar, 1000);
+      boton.textContent = "Detener";
+      boton.classList.add("parar");
+    });
+  </script>
+</body>
+</html>

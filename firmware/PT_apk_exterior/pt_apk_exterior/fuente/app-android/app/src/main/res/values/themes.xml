@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TemaBanco" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#072838</item>
+        <item name="android:navigationBarColor">#072838</item>
+        <item name="android:windowBackground">#072838</item>
+    </style>
+</resources>

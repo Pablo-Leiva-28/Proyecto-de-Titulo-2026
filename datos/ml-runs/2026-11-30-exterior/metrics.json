@@ -1,0 +1,156 @@
+{
+  "fuente": "C:\\Users\\pablo\\AppData\\Local\\Cursor\\AgentStores\\cursor_agent_stores\\bc-22c810c0-09dc-4bfb-83d1-424f447e6daf\\files\\internal\\reentrenamiento-capsula\\registro_pt_modos_c0cf.csv",
+  "sha256": "0b1cab9858df5c793e0b4efbf526fe3463560f618029924e8419d544e23f57c0",
+  "columnas_leidas": [
+    "timestamp",
+    "t_ext_c"
+  ],
+  "no_usado": [
+    "t_agua_c",
+    "t_int_c",
+    "t_ext_prev_c",
+    "t_ext_hat_c",
+    "t_hat_firmware_c",
+    "registro_pt_809f.csv",
+    "serie_ejemplo_263e.csv",
+    "Búzios"
+  ],
+  "zona": "America/Santiago",
+  "horizonte": "1 h",
+  "tolerancia_emparejado_s": 90,
+  "hueco_max_mismo_tramo_s": 180,
+  "n_filas_csv": 1430,
+  "n_t_ext_vacio": 3,
+  "n_t_ext_finito": 1427,
+  "regla": "Serie solo con t_ext_c finito. Hueco mayor que 180 s corta la pieza; no se interpola. Cada muestra usa t_ext(t) y t_ext(t-1 h) de la misma pieza, emparejados a ±90 s, y la etiqueta es t_ext(t+1 h) de esa pieza. Corte temporal al 60 % y al 75 % del reloj entre la primera y la última t_ext. El ajuste y la validación son densos; la prueba son orígenes horarios del último 25 %. El escalador sale solo del ajuste.",
+  "inicio": "2026-11-27T21:17:41-03:00",
+  "fin": "2026-11-30T00:17:18-03:00",
+  "val_start": "2026-11-29T03:53:27.200000-03:00",
+  "corte_75": "2026-11-29T11:32:23.750000-03:00",
+  "piezas": [
+    {
+      "n": 98,
+      "inicio": "2026-11-27T21:17:41-03:00",
+      "fin": "2026-11-28T00:32:04-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 126.0
+    },
+    {
+      "n": 403,
+      "inicio": "2026-11-28T00:35:27-03:00",
+      "fin": "2026-11-28T13:58:59-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0
+    },
+    {
+      "n": 226,
+      "inicio": "2026-11-28T14:03:14-03:00",
+      "fin": "2026-11-28T21:33:37-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 123.0
+    },
+    {
+      "n": 4,
+      "inicio": "2026-11-28T23:25:22-03:00",
+      "fin": "2026-11-28T23:31:23-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0
+    },
+    {
+      "n": 649,
+      "inicio": "2026-11-29T00:51:00-03:00",
+      "fin": "2026-11-29T22:27:44-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0
+    },
+    {
+      "n": 47,
+      "inicio": "2026-11-29T22:45:12-03:00",
+      "fin": "2026-11-30T00:17:18-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0
+    }
+  ],
+  "huecos": [
+    {
+      "antes": "2026-11-28T00:32:04-03:00",
+      "despues": "2026-11-28T00:35:27-03:00",
+      "s": 203.0,
+      "interpolado": 0
+    },
+    {
+      "antes": "2026-11-28T13:58:59-03:00",
+      "despues": "2026-11-28T14:03:14-03:00",
+      "s": 255.0,
+      "interpolado": 0
+    },
+    {
+      "antes": "2026-11-28T21:33:37-03:00",
+      "despues": "2026-11-28T23:25:22-03:00",
+      "s": 6705.0,
+      "interpolado": 0
+    },
+    {
+      "antes": "2026-11-28T23:31:23-03:00",
+      "despues": "2026-11-29T00:51:00-03:00",
+      "s": 4777.0,
+      "interpolado": 0
+    },
+    {
+      "antes": "2026-11-29T22:27:44-03:00",
+      "despues": "2026-11-29T22:45:12-03:00",
+      "s": 1048.0,
+      "interpolado": 0
+    }
+  ],
+  "corte_22_27_interpolado": 0,
+  "arquitectura": "2 → 2 ReLU → 1 lineal",
+  "entradas": [
+    "t_ext(t)",
+    "t_ext(t-1h)"
+  ],
+  "salida": "t_ext(t+1h)",
+  "n_params": 9,
+  "n_fit_denso": 579,
+  "n_val_denso": 229,
+  "n_test_horario": 10,
+  "epochs_ran": 150,
+  "best_epoch": 135,
+  "learning_rate": 0.001,
+  "batch_size": 32,
+  "l2": 0.001,
+  "patience": 15,
+  "seed": 42,
+  "shuffle": "solo dentro del ajuste; el corte es temporal",
+  "x_mean": [
+    21.43870466321246,
+    21.461036269430053
+  ],
+  "x_std": [
+    2.204090140627047,
+    2.2574072959688753
+  ],
+  "y_mean": 21.476822107081173,
+  "y_std": 2.136616598319862,
+  "max_abs_keras_vs_f32_c": 1.9073486328125e-06,
+  "prueba_horaria": {
+    "mlp": {
+      "n": 10,
+      "rmse_c": 0.9068913693265098,
+      "mae_c": 0.7962737655639647,
+      "sesgo_c": -0.35305472564697277
+    },
+    "persistencia": {
+      "n": 10,
+      "rmse_c": 0.8246453783293762,
+      "mae_c": 0.6619999999999997,
+      "sesgo_c": -0.1759999999999998
+    }
+  },
+  "tensorflow": "2.21.0",
+  "pesos": "D:\\PT\\practica\\ml\\runs\\2026-11-30-exterior\\forecast_weights.h",
+  "copias_firmware": [
+    "D:\\PT\\Firmware_finales\\PT_Exterior\\forecast_weights.h",
+    "D:\\PT\\Firmware_Arduino\\PT_Exterior\\PT_Exterior\\forecast_weights.h"
+  ]
+}

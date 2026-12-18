@@ -1,0 +1,115 @@
+Banco acuático — app con temperatura exterior (27-11-2026, America/Santiago)
+===========================================================================
+
+QUÉ PIDIÓ PABLO
+Que la APK muestre la temperatura exterior que sensa el tercer nodo.
+
+DE DÓNDE SALE EL DATO
+El tercer nodo (NODO_EXT) no habla por HTTP con la app. En el firmware actual
+manda un anuncio ESP-NOW (marca PTE1 + {"t_ext_c":…}) al nodo ambiental.
+El ambiental lo publica en su STATUS como:
+
+    amb.t_ext_c     número en °C, o null si no hay lectura fresca (< 3 min)
+
+El acuático agrega ese objeto "amb" en GET http://192.168.4.1/api/state,
+que es lo que lee la app (unas vez por segundo).
+
+La app usa, en este orden:
+  1) amb.t_ext_c          ← firmware actual / GRE-13 + este parche
+  2) ext.temp_c           ← respaldo, si hubiera un anfitrión con objeto "ext"
+
+Otros campos de GRE-13 (el paquete de predicción, /workspace/pt_fw_prediccion_manual)
+quedan en el mismo objeto amb, por si el script de predicción vs realidad los usa:
+
+    amb.temp_c            aire interior (SHT30)
+    amb.t_ext_c           temperatura exterior (este es el de la app)
+    amb.t_hat_c           predicción del aire interior a +1 h
+    amb.t_ext_prev_c      T exterior de hace ~1 h
+    amb.t_ext_hat_c       predicción MLP de T exterior a +1 h
+
+No se tocó /workspace/pt_pred_vs_real/.
+
+QUÉ CAMBIÓ EN LA APP
+Nueva carta «Exterior» / «Nodo exterior», del mismo estilo que Aire y Estanque,
+con la métrica «Temperatura exterior» en °C.
+
+Estados:
+  - En vivo / En recepción   hay lectura y el acuático responde
+  - Sin dato                 no hay t_ext_c (nodo apagado, sin enlace o lectura
+                             de más de 3 min). El valor se muestra como "—"
+  - Sin respuesta            se perdió el acuático; si había un valor, se deja
+                             el último con esa insignia
+
+CÓMO INSTALAR LA APK
+Archivo:
+  /workspace/pt_apk_exterior/apk/app-debug.apk
+  (6,7 MB, versionName 1.1-exterior, applicationId cl.titulo.bancoacuatico)
+
+1. En el teléfono, únete a la red Wi-Fi PT-ACUATICO.
+2. Si ya tenías instalada «Banco acuático», desinstálala primero: esta
+   compilación lleva otra clave de depuración y Android rechaza el reemplazo.
+3. Copia el APK al teléfono y ábrelo, o con cable:
+     adb install -r /workspace/pt_apk_exterior/apk/app-debug.apk
+4. Al abrir pide lecturas solo. Debes ver la carta Exterior arriba de Aire.
+
+FIRMWARE (sí hace falta un parche mínimo, encima de GRE-13)
+En GRE-13, amb.t_ext_c solo salía cuando había par de predicción (lectura
+ahora + otra de hace ~1 h, o el par guardado en NVS). En la primera hora
+o si el par no está, t_ext_c quedaba null aunque el tercer nodo estuviera
+mandando datos. La app mostraría «Sin dato».
+
+Este parche, encima del paquete GRE-13 (no en lugar de él, y sin deshacer
+el pronóstico en MANUAL ni el anuncio PTF1):
+
+  - Si hay trama fresca (< 3 min), amb.t_ext_c lleva ese valor, con o sin par.
+  - El pronóstico (t_hat_c, t_ext_prev_c, t_ext_hat_c) sigue exigiendo el par.
+  - El acuático no cambia: ya reenvía el amb que llega por ESP-NOW.
+
+Archivos a copiar encima de los de GRE-13 / Firmware_finales ya parcheado
+con predicción (usa tu propio wifi_secrets.h, no viene aquí):
+
+  PT_Ambiental/PT_Ambiental.ino
+  PT_Ambiental/env_logic.h
+  PT_Ambiental/env_logic.cpp
+  PT_Ambiental/net_link.h
+
+Están en:
+  /workspace/pt_apk_exterior/cambios/PT_Ambiental/
+  y lo mismo en firmware/PT_Ambiental/
+
+El acuático de GRE-13 no se modifica. Sube el ambiental, enciende primero
+el acuático, luego el ambiental y el tercer nodo. En unos segundos la app
+debe dejar de mostrar "—" en Temperatura exterior.
+
+PRUEBAS
+La lógica ambiental (modo manual + pronóstico GRE-13 + t_ext_c fresco)
+compiló y pasó en PC: /workspace/pt_apk_exterior/pruebas/t_amb
+(«AMBIENTAL: todo ok»). El APK compiló con Gradle 8.11.1 (assembleDebug).
+
+CÓMO SE ARMO LA APP EN ESTA CAJA
+El proyecto completo estaba en D:\PT\app-android (UZYK). En el momento de
+armarla, esa PC no estaba conectada, y en la caja solo había copias de
+Modelo.kt y Pantalla.kt. Se reconstruyó el proyecto Gradle (AGP 8.7.3,
+Kotlin 2.0.21, Compose, compileSdk 35) y los archivos de apoyo que faltaban
+(Almacen.kt, Atencion.kt, MainActivity.kt, XlsxHistorial.kt) a partir de
+las APIs que ya usaban Modelo y Pantalla. El historial / Excel es una
+reconstrucción fiel en espíritu, no una copia byte a byte de los originales.
+
+Si más adelante tienes D:\PT\app-android a mano, basta con copiar
+cambios/app-android/Pantalla.kt y Modelo.kt encima de los tuyos y recompilar
+ahí. Si el compilador se queja de nivelTurbidez duplicado, borra esa función
+al final de mi Modelo.kt (después de fraccionDeNivel): en el original ya
+existía en otro archivo.
+
+CONTENIDO DE ESTA CARPETA
+  LEEME.txt
+  apk/app-debug.apk
+  cambios/app-android/     Modelo.kt y Pantalla.kt
+  cambios/PT_Ambiental/    los 4 archivos de firmware a flashear
+  firmware/PT_Ambiental/   lo mismo
+  firmware/respaldo_base_GRE13/   GRE-13 antes de este parche
+  respaldo_originales/app-android/  Modelo.kt y Pantalla.kt de antes
+  fuente/app-android/      proyecto Gradle con el que se armó el APK
+  pruebas/                 test_amb.cpp y el binario t_amb
+
+No hay wifi_secrets.h ni claves en este paquete.

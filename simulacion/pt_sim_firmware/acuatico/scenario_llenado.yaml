@@ -1,0 +1,20 @@
+# Escenario wokwi-cli: nivel lejano -> bomba de llenado 1 ON; sensor mudo -> FAIL_SAFE
+name: Llenado y fail-safe
+version: 1
+steps:
+  - wait-serial: 'nodo=acuatico'
+  - write-serial: "ROLE FILL 1\n"
+  - wait-serial: 'role fill ok'
+  - write-serial: "SET LEVEL 300 100\n"
+  - wait-serial: 'level ok'
+  - set-control:
+      part-id: a02
+      control: distance
+      value: 400
+  - wait-serial: 'run=RUN'
+  - wait-serial: 'p=100'
+  - set-control:
+      part-id: a02
+      control: mute
+      value: 1
+  - wait-serial: 'run=FAIL_SAFE'

@@ -1,0 +1,126 @@
+{
+  "source": "Open-Meteo Historical Weather API (archive), archivo local santiago_horario.json",
+  "lat": -33.427067,
+  "lon": -70.64276,
+  "timezone": "America/Santiago",
+  "elevation_m": 540.0,
+  "features": [
+    "temperature_2m"
+  ],
+  "input_order": [
+    "temperature_2m_ahora",
+    "temperature_2m_hace_1h"
+  ],
+  "input_note": "El JSON no trae humedad, presión, viento ni radiación. No se inventaron. La entrada es la temperatura de ahora y la de hace una hora, que es el par que forecast_c ya recibe en el nodo terrestre.",
+  "units": {
+    "temperature_2m": "°C"
+  },
+  "horizons_h": [
+    1,
+    3,
+    6
+  ],
+  "architecture": "32 ReLU / 8 ReLU / 3 ReLU / 3 lineal",
+  "seed": 42,
+  "optimizer": "Adam",
+  "learning_rate": 0.001,
+  "batch_size": 64,
+  "max_epochs": 80,
+  "patience": 10,
+  "shuffle": false,
+  "tensorflow": "2.21.0",
+  "sha256_json": "5e4c0e362266a771b2dfd399c3b82dad365076324ca3ab292aeae3e74cadfba4",
+  "plot_slice_local": "2026-09-21 03:00:00 → 2026-10-05 03:00:00",
+  "max_abs_f32_vs_keras_c": 4.129368335270556e-06,
+  "split_rule": "corte temporal 2/3 y 5/6 del tramo, misma proporción que Búzios; sin barajar",
+  "raw_rows": 8904,
+  "null_rows_dropped": 0,
+  "duplicate_rows_dropped": 0,
+  "gaps_longer_than_1h": 0,
+  "time_start": "2025-11-16 00:00:00",
+  "time_end": "2026-11-21 23:00:00",
+  "train_end_exclusive": "2026-07-21 07:00:00",
+  "val_end_exclusive": "2026-09-21 03:00:00",
+  "temp_mean": 17.54992417860152,
+  "temp_std": 6.702534036077837,
+  "n": {
+    "train": 5906,
+    "val": 1478,
+    "test": 1479
+  },
+  "origin_min": {
+    "train": "2025-11-16 23:00:00",
+    "val": "2026-07-21 07:00:00",
+    "test": "2026-09-21 03:00:00"
+  },
+  "origin_max": {
+    "train": "2026-07-21 00:00:00",
+    "val": "2026-09-20 20:00:00",
+    "test": "2026-11-21 17:00:00"
+  },
+  "epochs_ran": 80,
+  "best_epoch": 80,
+  "n_params": 399,
+  "final_train_loss": 0.21465839445590973,
+  "best_val_loss": 0.17394836246967316,
+  "n_train": 5906,
+  "n_val": 1478,
+  "n_test": 1479,
+  "test_mlp": {
+    "h1": {
+      "rmse_c": 1.9327603487338925,
+      "mae_c": 1.707762861993363
+    },
+    "h3": {
+      "rmse_c": 2.604567559225378,
+      "mae_c": 1.9928217913026018
+    },
+    "h6": {
+      "rmse_c": 3.828828980408977,
+      "mae_c": 2.870438446653623
+    }
+  },
+  "test_mlp_f32": {
+    "h1": {
+      "rmse_c": 1.9327603602752845,
+      "mae_c": 1.7077628763253903
+    },
+    "h3": {
+      "rmse_c": 2.6045675471187018,
+      "mae_c": 1.9928217573015856
+    },
+    "h6": {
+      "rmse_c": 3.8288289867661627,
+      "mae_c": 2.8704384393396993
+    }
+  },
+  "test_persistence": {
+    "h1": {
+      "rmse_c": 1.0707904986920875,
+      "mae_c": 0.8399594320486815
+    },
+    "h3": {
+      "rmse_c": 2.8538788948465044,
+      "mae_c": 2.2964164976335364
+    },
+    "h6": {
+      "rmse_c": 4.912375535415283,
+      "mae_c": 4.085665990534145
+    }
+  },
+  "test_daily_persistence": {
+    "h1": {
+      "rmse_c": 3.08292095628773,
+      "mae_c": 2.35341446923597
+    },
+    "h3": {
+      "rmse_c": 3.0827016329307813,
+      "mae_c": 2.353144016227181
+    },
+    "h6": {
+      "rmse_c": 3.0827224693204673,
+      "mae_c": 2.353346855983773
+    }
+  },
+  "spec_note": "Aire libre de Santiago, no la cápsula del banco y no la corrida de Búzios. forecast_c del nodo terrestre devuelve solo el horizonte +1 h."
+}

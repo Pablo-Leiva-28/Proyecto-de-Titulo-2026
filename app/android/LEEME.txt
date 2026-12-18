@@ -1,0 +1,17 @@
+Banco acuático — teléfono al nodo acuático
+
+El nodo ya sirve el estado en http://192.168.4.1/api/state. No hace falta regrabarlo.
+
+1. En el teléfono, Wi-Fi → PT-ACUATICO.
+2. Instala la app y ábrela. Al abrir pide la lectura sola, cerca de una vez por segundo.
+3. Si el teléfono y el nodo están en la red de casa, la app también lo busca por el anuncio PT-ACUATICO.
+
+Instala:
+D:\PT\app-android\app\build\outputs\apk\debug\app-debug.apk
+Ábrelo en el teléfono, o con el cable:
+adb install -r "D:\PT\app-android\app\build\outputs\apk\debug\app-debug.apk"
+Icono: Banco acuático.
+
+No subas nada a la placa que registra el aire.
+El historial queda en el teléfono.
+Nivel del estanque: 50 mm es lleno y 130 mm es vacío.

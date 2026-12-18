@@ -1,0 +1,766 @@
+#pragma once
+/* Enlace Wi-Fi del nodo ACUÁTICO = ANFITRIÓN (solo capa ESP32).
+   Copia de banco con publicación:
+   - WIFI_AP_STA: un solo WiFi.begin. Si el barrido ve la red alterna, esa; si no aparece, la de casa.
+     El SoftAP PT-ACUATICO (192.168.4.1) se levanta antes de ese begin, en el canal visto (o en el 1).
+   - No hay WiFi.disconnect, ni esp_wifi_disconnect, ni un segundo begin.
+     Si el enlace cae, queda caído hasta reiniciar. El core, en STA_DISCONNECTED y si el
+     motivo no es ASSOC_LEAVE, hace disconnect()+begin() mientras el reintento automático
+     sigue activo. Ese evento corre antes que el callback del sketch; por eso el reintento
+     se apaga antes de WiFi.mode.
+   - Las claves viven solo en wifi_secrets.h. No se imprimen por serie.
+   - Sirve el tablero local y hace de proxy hacia el nodo ambiental (192.168.4.2).
+   - Cada pocos segundos hace POST del mismo JSON de /api/state a PT_INGEST_URL,
+     salvo con un cliente en el SoftAP o si /api/state se atendió hace menos de 4 s.
+     El TLS de esa publicación tapa el GET: la app espera 1,2 s y marca el enlace caído.
+   - El servidor web corre en una tarea FreeRTOS propia de baja prioridad.
+   - Toda orden pasa por Controller::on_line. La red no escribe pines por su cuenta.
+
+   GET  /                         -> tablero (Content-Encoding: gzip)
+   GET  /api/state                -> estado del acuático + "amb"
+   GET|POST /api/cmd?c=..&k=..    -> orden local. La red de casa, sin token, solo consigna y manual.
+   ESP-NOW broadcast PTA1        -> el ambiental entrega su STATUS (mismo campo amb)
+   GET|POST /api/amb/report?k=..  -> el mismo STATUS, si alguien lo entrega por HTTP
+   GET|POST /api/amb/cmd?c=..&k=..-> se reenvía a http://192.168.4.2/api/cmd
+   CORS: Access-Control-Allow-Origin: *
+
+   [VERIFICAR] en placa: canal Wi-Fi, TLS hacia Vercel y estabilidad AP+STA. */
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <WebServer.h>
+#include <HTTPClient.h>
+#include <WiFiUdp.h>
+#include <ESPmDNS.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+#include <esp_netif.h>
+#include <esp_task_wdt.h>
+#include <ctype.h>
+#include <new>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "wifi_secrets.h"
+#include "dashboard_gz.h"
+#include "amb_link.h"
+
+#ifndef PT_INGEST_URL
+#define PT_INGEST_URL ""
+#endif
+#ifndef PT_INGEST_KEY
+#define PT_INGEST_KEY ""
+#endif
+
+namespace net {
+
+typedef void (*CmdFn)(const char *line, char *reply, size_t n);
+typedef void (*StateFn)(char *buf, size_t n);
+
+static const char *kApSsid = "PT-ACUATICO";
+static const IPAddress kApIp(192, 168, 4, 1), kApMask(255, 255, 255, 0);
+static const char *kAmbBase = "http://192.168.4.2";
+static const uint16_t kAmbTimeoutMs = 1500;
+static const unsigned long kIngestMs = 5000;
+
+static WebServer g_srv(80);
+static CmdFn g_cmd = nullptr;
+static StateFn g_state = nullptr;
+static aqua::AmbCache g_amb;
+static SemaphoreHandle_t g_amb_mx = nullptr;
+static SemaphoreHandle_t g_http_mx = nullptr;
+static bool g_ap_on = false;
+static bool g_sta_logged = false;
+static bool g_sta_fail_logged = false;
+static bool g_sta_fija = false;
+static bool g_sta_cerrada = false;
+static bool g_sta_cortada = false;
+static bool g_wifi_evento = false;
+static bool g_url_warned = false;
+static bool g_key_warned = false;
+static bool g_ingest_pausa_dicha = false;
+static volatile unsigned long g_api_ms = 0;
+
+static bool token_ok() {
+    String key = g_srv.hasArg("k") ? g_srv.arg("k") : g_srv.header("X-PT-Key");
+    return strlen(PT_API_TOKEN) > 0 && strncmp(PT_API_TOKEN, "[PENDIENTE", 10) != 0 && key == PT_API_TOKEN;
+}
+
+static bool misma_subred(const IPAddress &ip, const IPAddress &base, const IPAddress &mask) {
+    for (int i = 0; i < 4; ++i)
+        if ((ip[i] & mask[i]) != (base[i] & mask[i])) return false;
+    return true;
+}
+
+/* El teléfono en la red de casa llega por la STA. El SoftAP sigue pidiendo token. */
+static bool misma_lan_sta() {
+    if (WiFi.status() != WL_CONNECTED) return false;
+    const IPAddress ip = g_srv.client().remoteIP();
+    const IPAddress me = WiFi.localIP();
+    const IPAddress mask = WiFi.subnetMask();
+    if (mask == IPAddress(0, 0, 0, 0) || !misma_subred(ip, me, mask)) return false;
+    const IPAddress ap(192, 168, 4, 1);
+    const IPAddress apMask(255, 255, 255, 0);
+    if (misma_subred(ip, ap, apMask) && !misma_subred(me, ap, apMask)) return false;
+    return true;
+}
+
+/* Sin token, la red de casa solo acepta consigna, modo y actuadores del demo. */
+static bool lan_cmd_ok(const char *c, bool amb) {
+    if (!c) return false;
+    if (strcmp(c, "AUTO 0") == 0 || strcmp(c, "AUTO 1") == 0) return true;
+    if (strncmp(c, "SET TEMP ", 9) == 0) return true;
+    if (amb) {
+        if (strncmp(c, "SET HUM ", 8) == 0) return true;
+        return strcmp(c, "FAN 1 0") == 0 || strcmp(c, "FAN 1 1") == 0 ||
+               strcmp(c, "FAN 2 0") == 0 || strcmp(c, "FAN 2 1") == 0 ||
+               strcmp(c, "HEAT 0") == 0 || strcmp(c, "HEAT 1") == 0;
+    }
+    if (strcmp(c, "HUMID 0") == 0 || strcmp(c, "HUMID 1") == 0) return true;
+    if (strcmp(c, "HUMIDEN 0") == 0 || strcmp(c, "HUMIDEN 1") == 0) return true;
+    return strlen(c) == 8 && strncmp(c, "PUMP ", 5) == 0 &&
+           c[5] >= '1' && c[5] <= '3' && c[6] == ' ' && (c[7] == '0' || c[7] == '1');
+}
+
+/* Lista blanca de órdenes al acuático. */
+static bool allowed(const char *c) {
+    static const char *ok[] = {"PUMP ", "AUTO ", "CLEAR", "SET ", "ROLE ", "STATUS", "HUMID ", "HUMIDEN "};
+    for (const char *p : ok) if (strncmp(c, p, strlen(p)) == 0) return true;
+    return false;
+}
+
+static void cors() {
+    g_srv.sendHeader("Access-Control-Allow-Origin", "*");
+    g_srv.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    g_srv.sendHeader("Access-Control-Allow-Headers", "Content-Type, X-PT-Key");
+    g_srv.sendHeader("Cache-Control", "no-store");
+}
+
+static void reply_json(int code, const String &body) { cors(); g_srv.send(code, "application/json", body); }
+
+static String esc(const char *s) {
+    String o; for (const char *p = s; *p; ++p) { if (*p == '"' || *p == '\\') o += '\\'; if ((unsigned char)*p >= 0x20) o += *p; }
+    return o;
+}
+
+static bool clean_cmd(String &c) {
+    c.trim();
+    return c.length() > 0 && c.length() <= 70 && c.indexOf('\n') < 0 && c.indexOf('\r') < 0;
+}
+
+static void h_root() {
+    g_srv.sendHeader("Content-Encoding", "gzip");
+    g_srv.sendHeader("Cache-Control", "no-cache");
+    g_srv.send_P(200, "text/html; charset=utf-8", reinterpret_cast<const char *>(kDashboardGz), kDashboardGzLen);
+}
+
+/* Mismo JSON que ve /api/state y que se publica al panel. */
+static bool build_state(char *dst, size_t n) {
+    if (!g_state || !dst || n < 64) return false;
+    char *own = static_cast<char *>(malloc(768));
+    char *amb = static_cast<char *>(malloc(aqua::kAmbMaxJson + 64));
+    if (!own || !amb) { free(own); free(amb); return false; }
+    g_state(own, 768);
+    const size_t own_len = strlen(own);
+    bool ok = own_len >= 2 && own[own_len - 1] == '}';
+    if (ok) {
+        if (xSemaphoreTake(g_amb_mx, pdMS_TO_TICKS(250)) != pdTRUE) ok = false;
+        else {
+            g_amb.to_json(amb, aqua::kAmbMaxJson + 64, millis());
+            xSemaphoreGive(g_amb_mx);
+            const bool sta = WiFi.status() == WL_CONNECTED;
+            const int wrote = snprintf(dst, n,
+                                       "%.*s,\"uptime_s\":%lu,\"wifi\":\"%s\",\"clients\":%u,\"amb\":%s}",
+                                       static_cast<int>(own_len - 1), own,
+                                       millis() / 1000UL,
+                                       sta ? "ap+sta" : "ap",
+                                       static_cast<unsigned>(WiFi.softAPgetStationNum()),
+                                       amb);
+            ok = wrote > 0 && static_cast<size_t>(wrote) < n;
+        }
+    }
+    free(own);
+    free(amb);
+    return ok;
+}
+
+static void h_state() {
+    g_api_ms = millis();
+    char *body = static_cast<char *>(malloc(1536));
+    if (!body || !build_state(body, 1536)) {
+        free(body);
+        reply_json(500, "{\"ok\":false,\"reply\":\"estado incompleto\"}");
+        return;
+    }
+    reply_json(200, body);
+    free(body);
+}
+
+static void h_cmd() {
+    const bool lan = misma_lan_sta();
+    if (!token_ok() && !lan) { reply_json(401, "{\"ok\":false,\"reply\":\"token invalido\"}"); return; }
+    String c = g_srv.arg("c");
+    if (!clean_cmd(c) || !allowed(c.c_str()) || (!token_ok() && !lan_cmd_ok(c.c_str(), false))) {
+        reply_json(400, "{\"ok\":false,\"reply\":\"orden no permitida\"}");
+        return;
+    }
+    char r[400] = {0};
+    g_cmd(c.c_str(), r, sizeof r);
+    Serial.printf("net cmd: %s -> %s\n", c.c_str(), r);
+    const bool ok = strncmp(r, "rechazo", 7) != 0;
+    if (c == "STATUS") { reply_json(200, String(r)); return; }
+    reply_json(ok ? 200 : 409, String("{\"ok\":") + (ok ? "true" : "false") + ",\"reply\":\"" + esc(r) + "\"}");
+}
+
+static void h_amb_report() {
+    if (!token_ok()) { reply_json(401, "{\"ok\":false}"); return; }
+    String j = g_srv.hasArg("plain") && g_srv.method() == HTTP_POST ? g_srv.arg("plain") : g_srv.arg("j");
+    j.trim();
+    xSemaphoreTake(g_amb_mx, portMAX_DELAY);
+    const bool ok = g_amb.store(j.c_str(), millis());
+    xSemaphoreGive(g_amb_mx);
+    reply_json(ok ? 200 : 400, ok ? "{\"ok\":true}" : "{\"ok\":false,\"reply\":\"reporte invalido\"}");
+}
+
+static String url_enc(const String &s) {
+    static const char *hex = "0123456789ABCDEF";
+    String o;
+    for (size_t i = 0; i < s.length(); ++i) {
+        const char ch = s[i];
+        if (isalnum((unsigned char)ch) || ch == '-' || ch == '_' || ch == '.') o += ch;
+        else { o += '%'; o += hex[(ch >> 4) & 0xF]; o += hex[ch & 0xF]; }
+    }
+    return o;
+}
+
+/* Corre en la tarea web (no en loop()). Comparte el cliente HTTP con la publicación. */
+static void h_amb_cmd() {
+    const bool lan = misma_lan_sta();
+    if (!token_ok() && !lan) { reply_json(401, "{\"ok\":false,\"reply\":\"token invalido\"}"); return; }
+    String c = g_srv.arg("c");
+    if (!clean_cmd(c) || !aqua::amb_cmd_allowed(c.c_str()) || (!token_ok() && !lan_cmd_ok(c.c_str(), true))) {
+        reply_json(400, "{\"ok\":false,\"reply\":\"orden no permitida\"}");
+        return;
+    }
+    if (xSemaphoreTake(g_http_mx, pdMS_TO_TICKS(2000)) != pdTRUE) {
+        reply_json(504, "{\"ok\":false,\"reply\":\"http ocupado\"}");
+        return;
+    }
+    int code = -1;
+    String body;
+    bool began = false;
+    {
+        WiFiClient cl;
+        HTTPClient http;
+        http.setConnectTimeout(kAmbTimeoutMs);
+        http.setTimeout(kAmbTimeoutMs);
+        const String url = String(kAmbBase) + "/api/cmd?c=" + url_enc(c) + "&k=" + url_enc(PT_API_TOKEN);
+        began = http.begin(cl, url);
+        if (began) {
+            code = http.GET();
+            if (code > 0) body = http.getString();
+            http.end();
+        }
+    }
+    xSemaphoreGive(g_http_mx);
+    if (!began || code <= 0) {
+        Serial.printf("amb cmd: %s -> sin respuesta (%d)\n", c.c_str(), code);
+        reply_json(504, "{\"ok\":false,\"reply\":\"ambiental sin enlace\"}");
+        return;
+    }
+    if (body.length() > 600) body = "{\"ok\":false,\"reply\":\"respuesta demasiado larga\"}";
+    Serial.printf("amb cmd: %s -> %d\n", c.c_str(), code);
+    reply_json(code, body);
+}
+
+/* En AP+STA el netif por defecto puede quedar en el SoftAP y el DNS de Vercel no sale. */
+static void prefer_sta_netif() {
+    if (WiFi.status() != WL_CONNECTED) return;
+    esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (sta) esp_netif_set_default_netif(sta);
+}
+
+static void ingest_once() {
+    if (WiFi.status() != WL_CONNECTED) {
+        if (g_sta_logged) {
+            Serial.println("sta: sin enlace");
+            g_sta_logged = false;
+            g_sta_fail_logged = true;
+        } else if (!g_sta_fail_logged && millis() > 20000) {
+            Serial.println("sta: sin enlace");
+            g_sta_fail_logged = true;
+        }
+        return;
+    }
+    if (!g_sta_logged) {
+        Serial.printf("sta: conectado ip=%s\n", WiFi.localIP().toString().c_str());
+        g_sta_logged = true;
+        g_sta_fail_logged = false;
+    }
+    if (PT_INGEST_URL[0] == '\0' || strstr(PT_INGEST_URL, "PENDIENTE") != nullptr) {
+        if (!g_url_warned) {
+            Serial.println("ingest: URL pendiente; no se publica");
+            g_url_warned = true;
+        }
+        return;
+    }
+    if (PT_INGEST_KEY[0] == '\0' || strncmp(PT_INGEST_KEY, "[PENDIENTE", 10) == 0) {
+        if (!g_key_warned) {
+            Serial.println("ingest: clave pendiente; no se publica");
+            g_key_warned = true;
+        }
+        return;
+    }
+    /* La app pide /api/state cada 1 s y corta a los 1,2 s. El POST TLS puede
+       ocupar la radio y el heap varios segundos y esa lectura falla. */
+    const unsigned long api = g_api_ms;
+    const bool app_local = WiFi.softAPgetStationNum() > 0 || (api != 0 && millis() - api < 4000UL);
+    if (app_local) {
+        if (!g_ingest_pausa_dicha) {
+            Serial.println("ingest: pausa mientras la app lee el SoftAP");
+            g_ingest_pausa_dicha = true;
+        }
+        return;
+    }
+    g_ingest_pausa_dicha = false;
+    char *body = static_cast<char *>(malloc(1536));
+    if (!body) return;
+    if (!build_state(body, 1536)) {
+        free(body);
+        Serial.println("ingest: estado incompleto");
+        return;
+    }
+    if (xSemaphoreTake(g_http_mx, pdMS_TO_TICKS(2000)) != pdTRUE) {
+        free(body);
+        Serial.println("ingest: http ocupado");
+        return;
+    }
+    const unsigned long api2 = g_api_ms;
+    if (WiFi.softAPgetStationNum() > 0 || (api2 != 0 && millis() - api2 < 4000UL)) {
+        xSemaphoreGive(g_http_mx);
+        free(body);
+        if (!g_ingest_pausa_dicha) {
+            Serial.println("ingest: pausa mientras la app lee el SoftAP");
+            g_ingest_pausa_dicha = true;
+        }
+        return;
+    }
+    WiFiClientSecure *client = new (std::nothrow) WiFiClientSecure();
+    int code = -1;
+    if (!client) {
+        xSemaphoreGive(g_http_mx);
+        free(body);
+        Serial.println("ingest: sin memoria");
+        return;
+    }
+    prefer_sta_netif();
+    /* [PENDIENTE_VERIFICACION] cadena TLS de Vercel: no se ancla el certificado. */
+    client->setInsecure();
+    client->setTimeout(8); /* segundos, API de WiFiClient */
+    {
+        HTTPClient http;
+        http.setConnectTimeout(4000);
+        http.setTimeout(4000);
+        if (http.begin(*client, PT_INGEST_URL)) {
+            http.addHeader("Content-Type", "application/json");
+            http.addHeader("X-PT-Ingest", PT_INGEST_KEY);
+            code = http.POST(body);
+            http.end();
+        }
+    }
+    delete client;
+    xSemaphoreGive(g_http_mx);
+    free(body);
+    if (code > 0) Serial.printf("ingest: %d\n", code);
+    else Serial.printf("ingest: fallo %d\n", code);
+}
+
+static void ingest_task(void *) {
+    for (;;) {
+        const unsigned long t0 = millis();
+        ingest_once();
+        const unsigned long spent = millis() - t0;
+        const unsigned long wait = spent >= kIngestMs ? 200UL : kIngestMs - spent;
+        vTaskDelay(pdMS_TO_TICKS(wait));
+    }
+}
+
+static const size_t kNowJsonMax = 240;
+static portMUX_TYPE g_now_mux = portMUX_INITIALIZER_UNLOCKED;
+static char g_now_json[kNowJsonMax + 1];
+static volatile bool g_now_ready = false;
+static volatile bool g_now_bad = false;
+static bool g_now_linked = false;
+static bool g_now_reject_said = false;
+static bool g_now_invalid_said = false;
+
+static uint32_t token_fnv() {
+    uint32_t h = 2166136261u;
+    for (const unsigned char *p = reinterpret_cast<const unsigned char *>(PT_API_TOKEN); *p; ++p) {
+        h ^= *p;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static bool token_mark_ok(uint32_t got) {
+    return strlen(PT_API_TOKEN) > 0 && strncmp(PT_API_TOKEN, "[PENDIENTE", 10) != 0 && got == token_fnv();
+}
+
+/* La radio llama esto desde la tarea Wi-Fi: solo copia. web_task mete el JSON en amb. */
+static void now_push(const uint8_t *data, int len) {
+    if (!data || len < 9 || len > static_cast<int>(8 + kNowJsonMax)) return;
+    if (memcmp(data, "PTA1", 4) != 0) return;
+    uint32_t got = 0;
+    memcpy(&got, data + 4, 4);
+    if (!token_mark_ok(got)) {
+        g_now_bad = true;
+        return;
+    }
+    const int jlen = len - 8;
+    portENTER_CRITICAL(&g_now_mux);
+    memcpy(g_now_json, data + 8, static_cast<size_t>(jlen));
+    g_now_json[jlen] = '\0';
+    g_now_ready = true;
+    portEXIT_CRITICAL(&g_now_mux);
+}
+
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+static void on_now(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
+    (void)info;
+    now_push(data, len);
+}
+#else
+static void on_now(const uint8_t *mac, const uint8_t *data, int len) {
+    (void)mac;
+    now_push(data, len);
+}
+#endif
+
+static void now_apply() {
+    if (g_now_bad) {
+        g_now_bad = false;
+        if (!g_now_reject_said) {
+            g_now_reject_said = true;
+            Serial.println("espnow: reporte rechazado");
+        }
+    }
+    if (!g_now_ready) return;
+    char json[kNowJsonMax + 1];
+    portENTER_CRITICAL(&g_now_mux);
+    memcpy(json, g_now_json, sizeof json);
+    g_now_ready = false;
+    portEXIT_CRITICAL(&g_now_mux);
+    if (xSemaphoreTake(g_amb_mx, pdMS_TO_TICKS(50)) != pdTRUE) {
+        portENTER_CRITICAL(&g_now_mux);
+        if (!g_now_ready) {
+            memcpy(g_now_json, json, sizeof json);
+            g_now_ready = true;
+        }
+        portEXIT_CRITICAL(&g_now_mux);
+        return;
+    }
+    const bool ok = g_amb.store(json, millis());
+    xSemaphoreGive(g_amb_mx);
+    if (!ok) {
+        if (!g_now_invalid_said) {
+            g_now_invalid_said = true;
+            Serial.println("espnow: reporte invalido");
+        }
+        return;
+    }
+    g_now_invalid_said = false;
+    if (!g_now_linked) {
+        g_now_linked = true;
+        Serial.println("espnow: ambiental enlazado");
+    }
+}
+
+static void now_start() {
+    if (esp_now_init() != ESP_OK) {
+        Serial.println("espnow: no inicio");
+        return;
+    }
+    if (esp_now_register_recv_cb(on_now) != ESP_OK) {
+        Serial.println("espnow: sin escucha");
+        return;
+    }
+    Serial.println("espnow: escucha lecturas del ambiental");
+}
+
+static WiFiUDP g_beacon;
+static bool g_beacon_on = false;
+static bool g_mdns = false;
+static unsigned long g_beacon_ms = 0;
+
+static void anunciar_lan() {
+    if (WiFi.status() != WL_CONNECTED) return;
+    if (millis() - g_beacon_ms < 2000) return;
+    g_beacon_ms = millis();
+    if (!g_mdns) {
+        g_mdns = MDNS.begin("pt-acuatico");
+        if (g_mdns) MDNS.addService("http", "tcp", 80);
+    }
+    if (!g_beacon_on) g_beacon_on = g_beacon.begin(42101) == 1;
+    if (!g_beacon_on) return;
+    const IPAddress ip = WiFi.localIP();
+    const IPAddress mask = WiFi.subnetMask();
+    const IPAddress bcast(
+        static_cast<uint8_t>(ip[0] | static_cast<uint8_t>(~mask[0])),
+        static_cast<uint8_t>(ip[1] | static_cast<uint8_t>(~mask[1])),
+        static_cast<uint8_t>(ip[2] | static_cast<uint8_t>(~mask[2])),
+        static_cast<uint8_t>(ip[3] | static_cast<uint8_t>(~mask[3])));
+    if (!g_beacon.beginPacket(bcast, 42100)) return;
+    const uint8_t aviso[] = {'P', 'T', '-', 'A', 'C', 'U', 'A', 'T', 'I', 'C', 'O'};
+    g_beacon.write(aviso, sizeof aviso);
+    g_beacon.endPacket();
+}
+
+static void web_task(void *) {
+    for (;;) {
+        now_apply();
+        anunciar_lan();
+        g_srv.handleClient();
+        vTaskDelay(pdMS_TO_TICKS(2));
+    }
+}
+
+#ifndef PT_WIFI_SSID_ALT
+#define PT_WIFI_SSID_ALT ""
+#endif
+#ifndef PT_WIFI_PASS_ALT
+#define PT_WIFI_PASS_ALT ""
+#endif
+
+/* El core responde a STA_DISCONNECTED (motivo distinto de ASSOC_LEAVE) con
+   disconnect()+begin() si el reintento automático sigue activo, y lo hace antes
+   de este callback. Aquí solo se deja apagado. No se corta la STA ni se llama begin. */
+static void on_wifi_event(arduino_event_id_t event, arduino_event_info_t info) {
+    (void)info;
+    if (event != ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
+    WiFi.setAutoReconnect(false);
+    if (!g_sta_cerrada || g_sta_cortada) return;
+    g_sta_cortada = true;
+    Serial.println("sta: enlace caido; queda asi hasta reiniciar");
+}
+
+static void sta_fijar() {
+    WiFi.setAutoReconnect(false);
+    if (WiFi.status() == WL_CONNECTED) g_sta_cerrada = true;
+    g_sta_fija = true;
+    Serial.println(g_sta_cerrada
+                       ? "sta: asociada; no se reintenta ni se corta hasta reiniciar"
+                       : "sta: sin enlace; no se reintenta ni se corta hasta reiniciar");
+}
+
+static bool sta_lista(const char *ssid, const char *pass) {
+    if (!ssid || !pass || ssid[0] == '\0' || pass[0] == '\0') return false;
+    if (strncmp(ssid, "[PENDIENTE", 10) == 0 || strncmp(pass, "[PENDIENTE", 10) == 0) return false;
+    return true;
+}
+
+/* Barrido async: el WDT del nodo es de 8 s y scanNetworks bloqueante puede pasarse.
+   Con el SoftAP ya servido no se barre: el barrido saca la radio del canal. */
+static int sta_barrer() {
+    if (g_sta_fija || g_ap_on || WiFi.softAPgetStationNum() > 0) return -1;
+    esp_task_wdt_reset();
+    const int arranque = WiFi.scanNetworks(true, true);
+    if (arranque == WIFI_SCAN_FAILED) return -1;
+    if (arranque >= 0) return arranque;
+    const unsigned long t0 = millis();
+    int n = WiFi.scanComplete();
+    while (n == WIFI_SCAN_RUNNING && millis() - t0 < 7000UL) {
+        delay(50);
+        esp_task_wdt_reset();
+        n = WiFi.scanComplete();
+    }
+    esp_task_wdt_reset();
+    if (n == WIFI_SCAN_RUNNING) {
+        WiFi.scanDelete();
+        return -1;
+    }
+    return n;
+}
+
+static bool sta_vista(int n, const char *ssid) {
+    if (n < 0) return true;
+    for (int i = 0; i < n; ++i)
+        if (WiFi.SSID(i) == ssid) return true;
+    return false;
+}
+
+static int sta_canal(int n, const char *ssid) {
+    if (n < 0 || !ssid) return 0;
+    for (int i = 0; i < n; ++i) {
+        if (WiFi.SSID(i) != ssid) continue;
+        const int ch = WiFi.channel(i);
+        if (ch >= 1 && ch <= 13) return ch;
+    }
+    return 0;
+}
+
+/* Un solo WiFi.begin en todo el arranque. Si no asocia, no se corta y no se prueba otra red:
+   el segundo begin, al cambiar el SSID, entra por WiFiSTA::begin y llama esp_wifi_disconnect. */
+static bool sta_asociar(const char *ssid, const char *pass, int canal_visto, int *canal) {
+    if (g_sta_cerrada || WiFi.status() == WL_CONNECTED) {
+        if (WiFi.status() == WL_CONNECTED) {
+            const int ch = WiFi.channel();
+            if (ch >= 1 && ch <= 13) *canal = ch;
+            g_sta_logged = true;
+            g_sta_cerrada = true;
+            WiFi.setAutoReconnect(false);
+            return true;
+        }
+        return false;
+    }
+    if (g_sta_fija) return false;
+    WiFi.setAutoReconnect(false);
+    const int ch_begin = (canal_visto >= 1 && canal_visto <= 13) ? canal_visto : 0;
+    WiFi.begin(ssid, pass, ch_begin);
+    WiFi.setAutoReconnect(false);
+    Serial.printf("sta: WIFI_AP_STA uniendo a %s\n", ssid);
+    const unsigned long t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000UL) {
+        delay(200);
+        esp_task_wdt_reset();
+        WiFi.setAutoReconnect(false);
+    }
+    WiFi.setAutoReconnect(false);
+    if (WiFi.status() != WL_CONNECTED) {
+        Serial.printf("sta: no asocia %s; queda asi, sin segundo begin\n", ssid);
+        return false;
+    }
+    const int ch = WiFi.channel();
+    if (ch >= 1 && ch <= 13) *canal = ch;
+    Serial.printf("sta: conectado canal=%d ip=%s\n", *canal, WiFi.localIP().toString().c_str());
+    g_sta_logged = true;
+    g_sta_cerrada = true;
+    WiFi.setAutoReconnect(false);
+    return true;
+}
+
+inline void begin(CmdFn cmd, StateFn st) {
+    g_cmd = cmd; g_state = st;
+    g_amb_mx = xSemaphoreCreateMutex();
+    g_http_mx = xSemaphoreCreateMutex();
+    if (!g_amb_mx || !g_http_mx) {
+        Serial.println("red: sin mutex");
+        return;
+    }
+    WiFi.persistent(false);
+    WiFi.setSleep(false); /* [VERIFICAR] AP+STA: el modem no debe dormir */
+    /* El default del core es reintento automático. Si el evento STA_DISCONNECTED
+       llega con ese default, el core suelta la STA (disconnect) y llama begin otra vez. */
+    WiFi.setAutoReconnect(false);
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.setAutoReconnect(false);
+    WiFi.setHostname("pt-acuatico");
+    if (!g_wifi_evento) {
+        WiFi.onEvent(on_wifi_event);
+        g_wifi_evento = true;
+    }
+    int apChannel = 1;
+    const bool ap_ocupado = g_ap_on || WiFi.softAPgetStationNum() > 0;
+    const bool ya_unida = WiFi.status() == WL_CONNECTED;
+    const char *elegida = nullptr;
+    const char *clave = nullptr;
+    int canal_visto = 0;
+    if (g_sta_fija || ap_ocupado || ya_unida) {
+        if (ya_unida) {
+            const int ch = WiFi.channel();
+            if (ch >= 1 && ch <= 13) apChannel = ch;
+        }
+        Serial.println(ya_unida ? "sta: ya unida; no se barre ni se reinicia el SoftAP"
+                                 : "sta: SoftAP en uso; no se barre");
+    } else {
+        const bool alt_ok = sta_lista(PT_WIFI_SSID_ALT, PT_WIFI_PASS_ALT);
+        const bool casa_ok = sta_lista(PT_WIFI_SSID, PT_WIFI_PASS);
+        if (!alt_ok && !casa_ok) {
+            Serial.println("sta: SSID pendiente; el SoftAP igual se levanta");
+        } else {
+            /* El SoftAP se configura antes del único begin. Hacerlo después, con la
+               STA ya asociada, cambia el canal de la radio y el core, en
+               STA_DISCONNECTED, suelta el enlace y llama begin otra vez. */
+            const int n = sta_barrer();
+            const bool alt_vista = alt_ok && sta_vista(n, PT_WIFI_SSID_ALT);
+            const bool casa_vista = casa_ok && sta_vista(n, PT_WIFI_SSID);
+            if (alt_ok && (n < 0 || alt_vista)) {
+                elegida = PT_WIFI_SSID_ALT;
+                clave = PT_WIFI_PASS_ALT;
+                canal_visto = sta_canal(n, PT_WIFI_SSID_ALT);
+            } else if (casa_ok && (n < 0 || casa_vista)) {
+                elegida = PT_WIFI_SSID;
+                clave = PT_WIFI_PASS;
+                canal_visto = sta_canal(n, PT_WIFI_SSID);
+            } else {
+                Serial.println("sta: ninguna red visible; no se llama begin");
+            }
+            if (n >= 0 && alt_ok && !alt_vista) Serial.printf("sta: no aparece %s\n", PT_WIFI_SSID_ALT);
+            if (n >= 0 && casa_ok && !casa_vista && elegida != PT_WIFI_SSID)
+                Serial.printf("sta: no aparece %s\n", PT_WIFI_SSID);
+            WiFi.scanDelete();
+            if (canal_visto >= 1 && canal_visto <= 13) apChannel = canal_visto;
+        }
+    }
+    if (g_ap_on || WiFi.softAPgetStationNum() > 0) {
+        if (!g_ap_on) {
+            g_ap_on = true;
+            Serial.println("wifi: SoftAP ya servia; no se reinicia");
+        }
+    } else {
+        WiFi.softAPConfig(kApIp, kApIp, kApMask);
+        if (strlen(PT_AP_PASS) < 8 || strncmp(PT_AP_PASS, "[PENDIENTE", 10) == 0) {
+            Serial.println("wifi: PT_AP_PASS vacio/pendiente o < 8 caracteres; red PT-ACUATICO NO levantada");
+        } else {
+            g_ap_on = WiFi.softAP(kApSsid, PT_AP_PASS, apChannel, 0, 4);
+            Serial.printf(g_ap_on ? "wifi ap %s ip=%s canal=%d\n" : "wifi: fallo softAP %s (%s) canal=%d\n",
+                          kApSsid, WiFi.softAPIP().toString().c_str(), apChannel);
+        }
+    }
+    if (elegida && clave) sta_asociar(elegida, clave, canal_visto, &apChannel);
+    sta_fijar();
+    prefer_sta_netif();
+    now_start();
+    static const char *hdrs[] = {"X-PT-Key"};
+    g_srv.collectHeaders(hdrs, 1);
+    g_srv.on("/", HTTP_GET, h_root);
+    g_srv.on("/index.html", HTTP_GET, h_root);
+    g_srv.on("/dashboard.html", HTTP_GET, h_root);
+    g_srv.on("/api/state", HTTP_GET, h_state);
+    g_srv.on("/api/cmd", HTTP_GET, h_cmd);
+    g_srv.on("/api/cmd", HTTP_POST, h_cmd);
+    g_srv.on("/api/amb/report", HTTP_GET, h_amb_report);
+    g_srv.on("/api/amb/report", HTTP_POST, h_amb_report);
+    g_srv.on("/api/amb/cmd", HTTP_GET, h_amb_cmd);
+    g_srv.on("/api/amb/cmd", HTTP_POST, h_amb_cmd);
+    g_srv.onNotFound([]() {
+        if (g_srv.method() == HTTP_OPTIONS) { cors(); g_srv.send(204); return; }
+        reply_json(404, "{\"ok\":false,\"reply\":\"no existe\"}");
+    });
+    g_srv.begin();
+    /* Prioridad 1, núcleo 0 junto a la pila Wi-Fi. loop() sigue en núcleo 1 y no publica. */
+    xTaskCreatePinnedToCore(web_task, "web", 8192, nullptr, 1, nullptr, 0);
+    if (xTaskCreatePinnedToCore(ingest_task, "ingest", 20480, nullptr, 1, nullptr, 0) != pdPASS) {
+        Serial.println("ingest: tarea no creada");
+    }
+}
+
+inline bool amb_humidity(float *pct) {
+    if (!pct || !g_amb_mx) return false;
+    if (xSemaphoreTake(g_amb_mx, pdMS_TO_TICKS(50)) != pdTRUE) return false;
+    const bool ok = g_amb.humidity(pct, millis());
+    xSemaphoreGive(g_amb_mx);
+    return ok;
+}
+
+inline bool amb_hum_set(float *pct) {
+    if (!pct || !g_amb_mx) return false;
+    if (xSemaphoreTake(g_amb_mx, pdMS_TO_TICKS(50)) != pdTRUE) return false;
+    const bool ok = g_amb.hum_set(pct, millis());
+    xSemaphoreGive(g_amb_mx);
+    return ok;
+}
+
+inline void poll() {}
+
+}  // namespace net

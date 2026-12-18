@@ -1,0 +1,26 @@
+# Secretos locales
+wifi_secrets.h
+.env
+.env.local
+.env*.local
+local.properties
+
+# Compilación
+.pio/
+.gradle/
+.kotlin/
+build/
+app/android/app/build/
+**/__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+*.apk
+*.elf
+*.bin
+
+# Sistema
+Thumbs.db
+Desktop.ini
+.DS_Store

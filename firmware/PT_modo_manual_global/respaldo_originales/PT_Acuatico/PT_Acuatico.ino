@@ -1,0 +1,244 @@
+/* Nodo acuático de banco, copia con publicación.
+   Lecturas del sketch que ya mide (DS18 por scratchpad, turbidez ADC, A02YYUW).
+   WIFI_AP_STA: SoftAP PT-ACUATICO en 192.168.4.1, un solo arranque, antes de la STA.
+   STA: un solo WiFi.begin (la alterna si el barrido la ve o si el barrido falla; si no, la de casa). Sin disconnect y sin segundo begin.
+   Cada pocos segundos publica el JSON de /api/state en PT_INGEST_URL.
+   Las claves están solo en wifi_secrets.h.
+   GPIO14 es el humidificador de 12 V. Arranca apagado (HUMIDEN 0 en NVS).
+   Con HUMIDEN 1, HIGH solo si la humedad válida del ambiental está bajo hum_set (default 40 %), en automático y en manual.
+   La consigna y el modo manual entran desde la app en la red de casa.
+   El control no se publica en la página. */
+#include <Arduino.h>
+#include <Preferences.h>
+#include <esp_arduino_version.h>
+#include <esp_task_wdt.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+
+#include "aqua_hal.h"
+#include "aqua_logic.h"
+#include "pins.h"
+#include "net_link.h"
+
+using namespace aqua;
+
+namespace {
+
+class Esp32Hal : public Hal {
+public:
+    void begin() {
+        const int pins[] = {kPinPump1, kPinPump2, kPinPump3};
+        for (int p : pins) { digitalWrite(p, LOW); pinMode(p, OUTPUT); digitalWrite(p, LOW); }
+        digitalWrite(kPinValve, LOW);
+        pinMode(kPinValve, OUTPUT);
+        digitalWrite(kPinValve, LOW);
+    }
+    void write(Act a, bool on) override {
+        const int pin = (a == Act::Valve) ? kPinValve
+            : (a == Act::Pump1) ? kPinPump1
+            : (a == Act::Pump2) ? kPinPump2
+            : (a == Act::Pump3) ? kPinPump3
+            : -1;
+        if (pin < 0) return;
+        const int level = on ? HIGH : LOW;
+        /* Mismo nivel que ya está clavado: no se reescribe. Reescribir cada tick
+           pulsa la compuerta y la bomba carga la fuente a rachas. */
+        if (digitalRead(pin) == level) return;
+        digitalWrite(pin, level);
+    }
+};
+
+Esp32Hal g_hal;
+Controller g_ctl;
+Preferences g_prefs;
+SemaphoreHandle_t g_ctl_mx = nullptr;
+struct CtlLock { CtlLock() { xSemaphoreTake(g_ctl_mx, portMAX_DELAY); } ~CtlLock() { xSemaphoreGive(g_ctl_mx); } };
+
+OneWire g_ow(kPinDs18);
+DallasTemperature g_dallas(&g_ow);
+uint8_t g_frm[4];
+int g_n = 0;
+int g_mm = -1;
+bool g_ok = false;
+unsigned long g_seen = 0;
+bool g_wait = false;
+unsigned long g_ds_ms = 0;
+bool g_temp_ok = false;
+bool g_temp_tried = false;
+float g_tc = 0;
+
+char g_line[80];
+int g_line_n = 0;
+unsigned long g_tick_ms = 0;
+
+void feed(uint8_t b) {
+    if (g_n == 0 && b != 0xFF) return;
+    g_frm[g_n++] = b;
+    if (g_n < 4) return;
+    g_n = 0;
+    if (((0xFFu + g_frm[1] + g_frm[2]) & 0xFF) != g_frm[3]) return;
+    const int mm = (g_frm[1] << 8) | g_frm[2];
+    if (mm < kBlindMm) {
+        g_ok = false;   // bajo 30 mm no es nivel y no refresca la trama válida
+        return;
+    }
+    g_mm = mm;
+    g_ok = true;
+    g_seen = millis();
+}
+
+bool ds_decode(const uint8_t *p, float *c) {
+    uint8_t crc = 0;
+    for (int i = 0; i < 8; ++i) {
+        uint8_t b = p[i];
+        for (int bit = 0; bit < 8; ++bit) {
+            uint8_t mix = (crc ^ b) & 1;
+            crc >>= 1;
+            if (mix) crc ^= 0x8C;
+            b >>= 1;
+        }
+    }
+    if (crc != p[8]) return false;
+    int16_t raw = (int16_t)((p[1] << 8) | p[0]);
+    *c = raw / 16.0f;
+    return true;
+}
+
+void poll_temp() {
+    if (g_wait) {
+        if (millis() - g_ds_ms < 800) return;
+        g_temp_ok = false;
+        if (g_ow.reset()) {
+            uint8_t pad[9];
+            g_ow.skip();
+            g_ow.write(0xBE);
+            for (int i = 0; i < 9; ++i) pad[i] = g_ow.read();
+            g_temp_ok = ds_decode(pad, &g_tc);
+        }
+        g_temp_tried = true;
+        g_wait = false;
+    }
+    if (!g_ow.reset()) { g_temp_ok = false; return; }
+    g_dallas.requestTemperatures();
+    g_wait = true;
+    g_ds_ms = millis();
+}
+
+void wdt_begin() {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    esp_task_wdt_config_t cfg = {};
+    cfg.timeout_ms = kWdtSeconds * 1000;
+    cfg.trigger_panic = true;
+    esp_task_wdt_reconfigure(&cfg);
+#else
+    esp_task_wdt_init(kWdtSeconds, true);
+#endif
+    esp_task_wdt_add(nullptr);
+}
+
+void persist_humid_load() {
+    bool on = false;
+    if (g_prefs.begin("aqua", true)) {
+        on = g_prefs.getBool("humid_en", false);
+        g_prefs.end();
+    }
+    g_ctl.set_humid_enabled(on);
+    Serial.printf("nvs: humid_en=%d\n", on ? 1 : 0);
+}
+
+void persist_humid_if_dirty() {
+    bool en = false;
+    {
+        CtlLock l;
+        if (!g_ctl.take_humid_dirty()) return;
+        en = g_ctl.humid_enabled();
+    }
+    if (!g_prefs.begin("aqua", false)) {
+        Serial.println("nvs: error al abrir humidificador");
+        CtlLock l;
+        g_ctl.mark_humid_dirty();
+        return;
+    }
+    g_prefs.putBool("humid_en", en);
+    g_prefs.end();
+    Serial.printf("nvs: humid_en=%d\n", en ? 1 : 0);
+}
+
+void poll_console() {
+    while (Serial.available() > 0) {
+        const char ch = static_cast<char>(Serial.read());
+        if (ch == '\r') continue;
+        if (ch == '\n') {
+            g_line[g_line_n] = '\0';
+            if (g_line_n > 0) {
+                char reply[400];
+                { CtlLock l; g_ctl.on_line(g_line, reply, sizeof reply); }
+                if (reply[0]) Serial.println(reply);
+            }
+            g_line_n = 0;
+            continue;
+        }
+        if (g_line_n < static_cast<int>(sizeof(g_line)) - 1) g_line[g_line_n++] = ch;
+    }
+}
+
+}  // namespace
+
+void setup() {
+    g_hal.begin();
+    Serial.begin(kLogBaud);
+    Serial2.begin(kLevelBaud, SERIAL_8N1, kPinLevelRx, kPinLevelTx);
+    g_dallas.begin();
+    g_dallas.setResolution(12);
+    g_dallas.setWaitForConversion(false);
+    analogReadResolution(12);
+    analogSetPinAttenuation(kPinTurbidity, ADC_11db);
+    Serial.printf("sensores: ds_count=%d\n", g_dallas.getDeviceCount());
+    Serial.println("nodo=acuatico banco DS=GPIO4 scratchpad UART2=GPIO16/17 turb=GPIO36 valvula=GPIO14 LOW");
+    Serial.println("roles: GPIO25 filtro, GPIO26 llenado, GPIO27 vaciado");
+    Serial.println("cmd: SET TEMP <c> | AUTO <0|1> | PUMP <1-3> <0|1> | HUMID <0|1> | HUMIDEN <0|1> | STATUS");
+    Serial.println("bombas: una a la vez; manual enciende sin distancia; automatico no");
+    g_ctl_mx = xSemaphoreCreateMutex();
+    persist_humid_load();
+    wdt_begin();
+    net::begin([](const char *line, char *r, size_t n) { CtlLock l; g_ctl.on_line(line, r, n); },
+               [](char *b, size_t n) { CtlLock l; g_ctl.status_json(b, n); });
+    Serial.println("red: WIFI_AP_STA anfitrion PT-ACUATICO 192.168.4.1 · un solo WiFi.begin · SoftAP antes de la STA · lecturas del ambiental por ESP-NOW");
+    g_tick_ms = millis();
+}
+
+void loop() {
+    poll_console();
+    persist_humid_if_dirty();
+    while (Serial2.available()) feed(static_cast<uint8_t>(Serial2.read()));
+    if (g_ok && millis() - g_seen > kLevelTimeoutMs) g_ok = false;
+    poll_temp();
+    esp_task_wdt_reset();
+    if (millis() - g_tick_ms < kControlMs) return;
+    g_tick_ms = millis();
+
+    Inputs in{};
+    in.level_valid = g_ok;
+    in.level_state = g_ok ? ModState::Ok : (g_seen ? ModState::Error : ModState::Offline);
+    in.level_mm = g_ok ? g_mm : -1;
+    in.temp_valid = g_temp_ok;
+    in.temp_state = g_temp_ok ? ModState::Ok : (g_temp_tried ? ModState::Error : ModState::Offline);
+    in.temp_c = g_tc;
+    in.turb_counts = analogRead(kPinTurbidity);
+    in.turb_state = ModState::Ok;
+    in.now_ms = millis();
+    in.amb_hum_valid = net::amb_humidity(&in.amb_hum_pct);
+    in.amb_hum_set = kHumOnBelowPct;
+    {
+        float guardada = 0.0f;
+        if (net::amb_hum_set(&guardada)) in.amb_hum_set = guardada;
+    }
+    Outputs o;
+    { CtlLock l; o = g_ctl.step(in); apply(g_hal, o); }
+    Serial.printf("temp=%s%.2f C  turb_adc=%d  dist=%s%d mm  run=%s p=%d%d%d v=%d\n",
+                  g_temp_ok ? "" : "sin ", g_temp_ok ? g_tc : -127.0f,
+                  in.turb_counts, g_ok ? "" : "sin ", g_ok ? g_mm : -1,
+                  run_name(o.run),
+                  digitalRead(kPinPump1), digitalRead(kPinPump2), digitalRead(kPinPump3),
+                  digitalRead(kPinValve));
+}

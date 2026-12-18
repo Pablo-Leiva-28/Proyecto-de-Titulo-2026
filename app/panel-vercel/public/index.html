@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Tablero de solo lectura para el muestreo en vivo del banco acuático.">
+  <title>Banco acuático — muestreo en vivo</title>
+  <link rel="stylesheet" href="/panel.css">
+</head>
+<body>
+  <div class="fondo" aria-hidden="true"></div>
+  <header class="topo">
+    <div class="marca">
+      <p class="kicker">Proyecto de título</p>
+      <h1>Banco acuático</h1>
+      <p class="lema">Muestreo en vivo · lecturas y actuadores encendidos · consignas solo desde la app</p>
+    </div>
+    <div class="meta-topo">
+      <p class="refresco" id="refresco">Buscando lecturas…</p>
+      <p class="demo-aviso" id="demo-aviso" hidden>Modo demostración: datos simulados, no provienen de los nodos</p>
+    </div>
+  </header>
+
+  <main class="tablero">
+    <section class="carta estanque" aria-label="Estanque">
+      <header class="cabecera">
+        <span class="medallon" aria-hidden="true"><span class="mascara gota"></span></span>
+        <div class="titulo-nodo">
+          <h2>Estanque</h2>
+          <p class="nodo-id">Nodo acuático</p>
+        </div>
+        <p class="estado-nodo" id="estado-acuatico" data-estado="esperando">
+          <span class="punto"></span>
+          <span class="texto">Esperando datos del nodo…</span>
+        </p>
+      </header>
+      <div class="metricas" id="metricas-estanque">
+        <article class="fila" data-metrica="temp-agua">
+          <span class="icono" aria-hidden="true"><span class="mascara termo"></span></span>
+          <div class="dato">
+            <div class="linea-label">
+              <span class="etiqueta">Temperatura</span>
+              <span class="insignia" id="badge-temp-agua">Sin dato</span>
+            </div>
+            <p class="valor" aria-live="polite"><span class="numero" id="temp-agua">—</span><span class="unidad">°C</span></p>
+            <div class="serie">
+              <svg class="spark" id="spark-temp-agua" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <p class="rango" id="rango-temp-agua">mín — · máx —</p>
+            </div>
+          </div>
+        </article>
+        <article class="fila" data-metrica="distancia">
+          <span class="icono" aria-hidden="true"><span class="mascara ondas"></span></span>
+          <div class="dato">
+            <div class="linea-label">
+              <span class="etiqueta">Distancia</span>
+              <span class="insignia" id="badge-distancia">Sin dato</span>
+            </div>
+            <p class="valor" aria-live="polite"><span class="numero" id="distancia">—</span><span class="unidad">m</span></p>
+            <div class="serie">
+              <svg class="spark" id="spark-distancia" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <p class="rango" id="rango-distancia">mín — · máx —</p>
+            </div>
+          </div>
+        </article>
+        <article class="fila" data-metrica="turbidez">
+          <span class="icono" aria-hidden="true"><span class="mascara puntos"></span></span>
+          <div class="dato">
+            <div class="linea-label">
+              <span class="etiqueta">Turbidez</span>
+              <span class="insignia" id="badge-turbidez">Sin dato</span>
+            </div>
+            <p class="valor" aria-live="polite"><span class="numero" id="turbidez">—</span><span class="unidad" id="turbidez-unidad">cuentas</span></p>
+            <div class="serie">
+              <svg class="spark" id="spark-turbidez" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <p class="rango" id="rango-turbidez">mín — · máx —</p>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div class="actuadores" id="actuadores-estanque" hidden></div>
+      <div class="consigna">
+        <p class="consigna-titulo">Consigna de temperatura</p>
+        <p class="consigna-valor" id="consigna-agua">—</p>
+        <p class="consigna-modo" id="modo-agua">Modo —</p>
+        <p class="consigna-nota">Solo se cambia desde la app, en la red de casa.</p>
+      </div>
+      <p class="vacio" id="vacio-estanque">Esperando datos del nodo…</p>
+    </section>
+
+    <section class="carta aire" aria-label="Aire">
+      <header class="cabecera">
+        <span class="medallon" aria-hidden="true"><span class="mascara viento"></span></span>
+        <div class="titulo-nodo">
+          <h2>Aire</h2>
+          <p class="nodo-id">Nodo ambiental</p>
+        </div>
+        <p class="estado-nodo" id="estado-ambiental" data-estado="esperando">
+          <span class="punto"></span>
+          <span class="texto">Esperando datos del nodo…</span>
+        </p>
+      </header>
+      <div class="metricas" id="metricas-aire">
+        <article class="fila" data-metrica="temp-aire">
+          <span class="icono" aria-hidden="true"><span class="mascara termo"></span></span>
+          <div class="dato">
+            <div class="linea-label">
+              <span class="etiqueta">Temperatura</span>
+              <span class="insignia" id="badge-temp-aire">Sin dato</span>
+            </div>
+            <p class="valor" aria-live="polite"><span class="numero" id="temp-aire">—</span><span class="unidad">°C</span></p>
+            <div class="serie">
+              <svg class="spark" id="spark-temp-aire" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <p class="rango" id="rango-temp-aire">mín — · máx —</p>
+            </div>
+          </div>
+        </article>
+        <article class="fila" data-metrica="co2">
+          <span class="icono" aria-hidden="true"><span class="mascara co2"></span></span>
+          <div class="dato">
+            <div class="linea-label">
+              <span class="etiqueta">CO₂</span>
+              <span class="insignia" id="badge-co2">Sin dato</span>
+            </div>
+            <p class="valor" aria-live="polite"><span class="numero" id="co2">—</span><span class="unidad">ppm</span></p>
+            <div class="serie">
+              <svg class="spark" id="spark-co2" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <p class="rango" id="rango-co2">mín — · máx —</p>
+            </div>
+          </div>
+        </article>
+        <article class="fila" data-metrica="humedad" id="fila-humedad" hidden>
+          <span class="icono" aria-hidden="true"><span class="mascara gota"></span></span>
+          <div class="dato">
+            <div class="linea-label">
+              <span class="etiqueta">Humedad</span>
+              <span class="insignia" id="badge-humedad">Sin dato</span>
+            </div>
+            <p class="valor" aria-live="polite"><span class="numero" id="humedad">—</span><span class="unidad">%</span></p>
+            <div class="serie">
+              <svg class="spark" id="spark-humedad" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <p class="rango" id="rango-humedad">mín — · máx —</p>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div class="actuadores" id="actuadores-aire" hidden></div>
+      <div class="consigna">
+        <p class="consigna-titulo">Consigna de temperatura</p>
+        <p class="consigna-valor" id="consigna-aire">—</p>
+        <p class="consigna-modo" id="modo-aire">Modo —</p>
+        <p class="consigna-titulo">Consigna de humedad <span class="luego">más adelante</span></p>
+        <p class="consigna-valor" id="consigna-hum">—</p>
+        <p class="consigna-cruce" id="cruce-aire">Exterior — · pronóstico —</p>
+        <p class="consigna-nota">La humedad se guarda y se muestra. Todavía no mueve el humidificador. El cambio solo sale de la app, en la red de casa.</p>
+      </div>
+      <p class="vacio" id="vacio-aire">Esperando datos del nodo…</p>
+    </section>
+  </main>
+
+  <footer class="notas">
+    <p>La turbidez se muestra en <strong>cuentas ADC crudas</strong>, tal como llega el nodo. No hay calibración a NTU en este tablero.</p>
+    <p>Vacío es 130 mm, lleno unos 50 mm y medio queda entre los dos. La consigna de agua parte en 25 °C y el filtro pide circulación fuera de ±1 °C. La consigna de aire parte en 27 °C. La humedad se muestra y todavía no mueve el humidificador. La turbidez va en cuentas: <strong>limpia</strong> desde 1415, <strong>media</strong> de 765 a 1414 y <strong>turbia</strong> en 764 o menos. Esas bandas no encienden bombas. El historial es de esta sesión en el navegador.</p>
+    <p>Para ver una demostración visual con datos simulados, abre esta página con <code>?demo=1</code>.</p>
+  </footer>
+  <script src="/panel.js"></script>
+</body>
+</html>

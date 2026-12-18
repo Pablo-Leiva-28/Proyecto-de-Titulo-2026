@@ -1,0 +1,332 @@
+diff -ru orig/PT_Acuatico/PT_Acuatico.ino nuevo/PT_Acuatico/PT_Acuatico.ino
+--- orig/PT_Acuatico/PT_Acuatico.ino	2026-11-26 19:15:25.691227870 -0300
++++ nuevo/PT_Acuatico/PT_Acuatico.ino	2026-11-26 19:19:07.415168927 -0300
+@@ -5,7 +5,10 @@
+    Cada pocos segundos publica el JSON de /api/state en PT_INGEST_URL.
+    Las claves están solo en wifi_secrets.h.
+    GPIO14 es el humidificador de 12 V. Arranca apagado (HUMIDEN 0 en NVS).
+-   Con HUMIDEN 1, HIGH solo si la humedad válida del ambiental está bajo hum_set (default 40 %), en automático y en manual.
++   Automático: con HUMIDEN 1, HIGH solo si la humedad válida del ambiental está bajo hum_set (default 40 %).
++   Manual: GPIO14 sigue directo a HUMID 0/1.
++   MODO GLOBAL: este nodo manda el modo. AUTO 0/1 (por /api/cmd o /api/amb/cmd) vale para los dos
++   nodos y se reenvía al ambiental; cada ~1 s se corrige si el ambiental quedó distinto.
+    La consigna y el modo manual entran desde la app en la red de casa.
+    El control no se publica en la página. */
+ #include <Arduino.h>
+@@ -196,7 +199,7 @@
+     Serial.printf("sensores: ds_count=%d\n", g_dallas.getDeviceCount());
+     Serial.println("nodo=acuatico banco DS=GPIO4 scratchpad UART2=GPIO16/17 turb=GPIO36 valvula=GPIO14 LOW");
+     Serial.println("roles: GPIO25 filtro, GPIO26 llenado, GPIO27 vaciado");
+-    Serial.println("cmd: SET TEMP <c> | AUTO <0|1> | PUMP <1-3> <0|1> | HUMID <0|1> | HUMIDEN <0|1> | STATUS");
++    Serial.println("cmd: SET TEMP <c> | AUTO <0|1> | PUMP <1-3> <0|1> | HUMID <0|1> | HUMIDEN <0|1> | STATUS (PUMP/HUMID pasan a MANUAL)");
+     Serial.println("bombas: una a la vez; manual enciende sin distancia; automatico no");
+     g_ctl_mx = xSemaphoreCreateMutex();
+     persist_humid_load();
+@@ -235,7 +238,8 @@
+     }
+     Outputs o;
+     { CtlLock l; o = g_ctl.step(in); apply(g_hal, o); }
+-    Serial.printf("temp=%s%.2f C  turb_adc=%d  dist=%s%d mm  run=%s p=%d%d%d v=%d\n",
++    Serial.printf("modo=%s temp=%s%.2f C  turb_adc=%d  dist=%s%d mm  run=%s p=%d%d%d v=%d\n",
++                  g_ctl.auto_on() ? "AUTO" : "MANUAL",
+                   g_temp_ok ? "" : "sin ", g_temp_ok ? g_tc : -127.0f,
+                   in.turb_counts, g_ok ? "" : "sin ", g_ok ? g_mm : -1,
+                   run_name(o.run),
+diff -ru orig/PT_Acuatico/aqua_logic.cpp nuevo/PT_Acuatico/aqua_logic.cpp
+--- orig/PT_Acuatico/aqua_logic.cpp	2026-11-26 19:15:25.691227870 -0300
++++ nuevo/PT_Acuatico/aqua_logic.cpp	2026-11-26 19:19:07.415168927 -0300
+@@ -120,6 +120,17 @@
+     return true;
+ }
+ 
++/* Paso a MANUAL. true solo si venía de automático: se aborta el ciclo y se apaga todo. */
++bool Controller::enter_manual() {
++    if (!auto_) return false;
++    auto_ = false;
++    cycle_ = Cycle::Idle; filling_ = false; turb_tracking_ = false; turb_wait_ = false;
++    for (bool &m : manual_) m = false;
++    valve_manual_ = false;
++    humid_manual_ = false;
++    return true;
++}
++
+ void Controller::on_line(const char *line, char *reply, size_t n) {
+     reply_set(reply, n, "");
+     const char *roles[3] = {"ROLE FILL ", "ROLE FILTER ", "ROLE DRAIN "};
+@@ -160,17 +171,17 @@
+         set_c_ = c;   // se guarda; la banda del agua sigue fija en 24–26
+         reply_set(reply, n, "temp ok");
+     } else if (strcmp(line, "AUTO 0") == 0) {
+-        auto_ = false;               // control automático OFF: ciclo abortado, todo apagado
+-        cycle_ = Cycle::Idle; filling_ = false; turb_tracking_ = false; turb_wait_ = false;
+-        for (bool &m : manual_) m = false;
+-        valve_manual_ = false;
+-        humid_manual_ = false;
++        /* MODO MANUAL: ciclo abortado y todo apagado. Idempotente: un AUTO 0 repetido
++           (la app y la sincronización lo mandan) no apaga lo que ya se encendió a mano. */
++        enter_manual();
+         reply_set(reply, n, "auto ok 0");
+     } else if (strcmp(line, "AUTO 1") == 0) {
+-        auto_ = true;                // vuelve el ciclo automático; se borran mandos manuales
+-        for (bool &m : manual_) m = false;
+-        valve_manual_ = false;
+-        humid_manual_ = false;
++        if (!auto_) {
++            auto_ = true;            // vuelve el ciclo automático; se borran mandos manuales
++            for (bool &m : manual_) m = false;
++            valve_manual_ = false;
++            humid_manual_ = false;
++        }
+         reply_set(reply, n, "auto ok 1");
+     } else if (strcmp(line, "STATUS") == 0) {
+         status_json(reply, n);
+@@ -179,22 +190,23 @@
+         reply_set(reply, n, "clear ok");
+     } else if (strncmp(line, "PUMP ", 5) == 0) {
+         int idx = 0, on = 0;
+-        if (auto_) { reply_set(reply, n, "rechazo pump auto"); return; }
+         if (sscanf(line + 5, "%d %d", &idx, &on) != 2 || idx < 1 || idx > 3 || (on != 0 && on != 1)) { reply_set(reply, n, "rechazo pump"); return; }
++        /* Antes: "rechazo pump auto". Ahora una orden manual pasa a MANUAL. */
++        const bool switched = enter_manual();
+         /* Manual de banco: el GPIO sigue la orden aunque no haya A02 ni DS18.
+            Si otra bomba estaba pedida, se apaga. Nunca quedan dos. */
+         if (on == 1) {
+             for (int i = 0; i < kPumpCount; ++i) if (i != idx - 1) manual_[i] = false;
+         }
+         manual_[idx - 1] = on == 1;
+-        reply_set(reply, n, "pump ok");
++        reply_set(reply, n, switched ? "pump ok (modo manual)" : "pump ok");
+     } else if (strncmp(line, "VALVE ", 6) == 0) {
+         valve_manual_ = false;       // banco: electroválvula descartada
+         reply_set(reply, n, "rechazo valve");
+     } else if (strcmp(line, "HUMID 0") == 0 || strcmp(line, "HUMID 1") == 0) {
+-        if (auto_) { reply_set(reply, n, "rechazo humid auto"); return; }
++        const bool switched = enter_manual();   // antes: "rechazo humid auto"
+         humid_manual_ = line[6] == '1';
+-        reply_set(reply, n, "humid ok");
++        reply_set(reply, n, switched ? "humid ok (modo manual)" : "humid ok");
+     } else if (strncmp(line, "HUMIDEN ", 8) == 0) {
+         /* Habilita el humidificador en automático y en manual. No es el botón HUMID. */
+         if ((line[8] != '0' && line[8] != '1') || line[9] != '\0') {
+@@ -246,8 +258,9 @@
+     const bool hum_low = in.amb_hum_valid && in.amb_hum_pct < cota;
+ 
+     if (!auto_) {
+-        /* Manual: GPIO 25/26/27 sin nivel, una a la vez.
+-           El humidificador, si está habilitado, solo bajo la consigna guardada. */
++        /* MANUAL (demostración): sin ciclo, sin turbidez, sin nivel, sin temperatura y sin
++           fail-safe de sensor. GPIO 25/26/27 siguen a PUMP; única protección que queda:
++           nunca dos bombas a la vez. El humidificador sigue a HUMID. */
+         o.run = NodeRun::Run;
+         filling_ = false;
+         cycle_ = Cycle::Idle;
+@@ -259,7 +272,10 @@
+                 ++count;
+             }
+         }
+-        o.valve = humid_en_ && humid_manual_ && hum_low;
++        /* GPIO 14 en manual sigue directo a HUMID 0/1: sin cota de humedad ni HUMIDEN
++           (esos dos son del automático). */
++        (void)hum_low;
++        o.valve = humid_manual_;
+         o.filling = false;
+         o.cycle = Cycle::Idle;
+         o.cycle_fault = cycle_fault_;
+diff -ru orig/PT_Acuatico/aqua_logic.h nuevo/PT_Acuatico/aqua_logic.h
+--- orig/PT_Acuatico/aqua_logic.h	2026-11-26 19:15:25.691227870 -0300
++++ nuevo/PT_Acuatico/aqua_logic.h	2026-11-26 19:19:07.415168927 -0300
+@@ -100,6 +100,8 @@
+     int drain_pump() const { return drain_pump_; }
+     Cycle cycle() const { return cycle_; }
+     bool auto_on() const { return auto_; }
++    /* AUTO 0 o primera orden PUMP/HUMID: pasa a MANUAL. true si venía de automático. */
++    bool enter_manual();
+     bool humid_enabled() const { return humid_en_; }
+     /* Carga de NVS. No marca el flag para volver a guardar. */
+     void set_humid_enabled(bool on) { humid_en_ = on; }
+diff -ru orig/PT_Acuatico/net_link.h nuevo/PT_Acuatico/net_link.h
+--- orig/PT_Acuatico/net_link.h	2026-11-26 19:15:25.691227870 -0300
++++ nuevo/PT_Acuatico/net_link.h	2026-11-26 19:20:25.229744430 -0300
+@@ -22,6 +22,7 @@
+    ESP-NOW broadcast PTA1        -> el ambiental entrega su STATUS (mismo campo amb)
+    GET|POST /api/amb/report?k=..  -> el mismo STATUS, si alguien lo entrega por HTTP
+    GET|POST /api/amb/cmd?c=..&k=..-> se reenvía a http://192.168.4.2/api/cmd
++   MODO GLOBAL: AUTO 0/1 vale para los dos nodos; el acuático sincroniza al ambiental.
+    CORS: Access-Control-Allow-Origin: *
+ 
+    [VERIFICAR] en placa: canal Wi-Fi, TLS hacia Vercel y estabilidad AP+STA. */
+@@ -80,6 +81,9 @@
+ static bool g_key_warned = false;
+ static bool g_ingest_pausa_dicha = false;
+ static volatile unsigned long g_api_ms = 0;
++/* Modo global (ver mode_sync). */
++static volatile bool g_mode_force = false;
++static unsigned long g_mode_hold_until = 0;   // espera un reporte fresco tras reenviar
+ 
+ static bool token_ok() {
+     String key = g_srv.hasArg("k") ? g_srv.arg("k") : g_srv.header("X-PT-Key");
+@@ -208,6 +212,11 @@
+     g_cmd(c.c_str(), r, sizeof r);
+     Serial.printf("net cmd: %s -> %s\n", c.c_str(), r);
+     const bool ok = strncmp(r, "rechazo", 7) != 0;
++    /* AUTO/PUMP/HUMID pueden cambiar el modo: el ambiental se alinea de inmediato. */
++    if (ok && (c.startsWith("AUTO ") || c.startsWith("PUMP ") || c.startsWith("HUMID "))) {
++        g_mode_hold_until = 0;
++        g_mode_force = true;
++    }
+     if (c == "STATUS") { reply_json(200, String(r)); return; }
+     reply_json(ok ? 200 : 409, String("{\"ok\":") + (ok ? "true" : "false") + ",\"reply\":\"" + esc(r) + "\"}");
+ }
+@@ -233,38 +242,126 @@
+     return o;
+ }
+ 
+-/* Corre en la tarea web (no en loop()). Comparte el cliente HTTP con la publicación. */
+-static void h_amb_cmd() {
+-    const bool lan = misma_lan_sta();
+-    if (!token_ok() && !lan) { reply_json(401, "{\"ok\":false,\"reply\":\"token invalido\"}"); return; }
+-    String c = g_srv.arg("c");
+-    if (!clean_cmd(c) || !aqua::amb_cmd_allowed(c.c_str()) || (!token_ok() && !lan_cmd_ok(c.c_str(), true))) {
+-        reply_json(400, "{\"ok\":false,\"reply\":\"orden no permitida\"}");
+-        return;
+-    }
+-    if (xSemaphoreTake(g_http_mx, pdMS_TO_TICKS(2000)) != pdTRUE) {
+-        reply_json(504, "{\"ok\":false,\"reply\":\"http ocupado\"}");
+-        return;
++/* ===== MODO GLOBAL (manual/automático) =====
++   El acuático manda el modo de los dos nodos. AUTO 0/1 que llegue por /api/cmd o por
++   /api/amb/cmd se aplica aquí y en el ambiental. Una orden FAN/HEAT pasa los dos a MANUAL.
++   mode_sync() (tarea web, ~1 s) compara el "auto" del último reporte ESP-NOW del ambiental
++   con el propio y, si difieren, le reenvía AUTO x (p.ej. si el ambiental se reinició, ya que
++   arranca en automático, o si se perdió un reenvío). */
++static unsigned long g_mode_check_ms = 0;
++static const unsigned long kModeCheckMs = 1000;
++static const unsigned long kModeHoldMs = 2500;
++
++static int json_auto(const char *j) {
++    if (!j) return -1;
++    const char *p = strstr(j, "\"auto\":");
++    if (!p) return -1;
++    p += 7;
++    while (*p == ' ') ++p;
++    if (*p == '0') return 0;
++    if (*p == '1') return 1;
++    return -1;
++}
++
++/* auto propio: 1 automático, 0 manual, -1 sin dato. */
++static int own_auto() {
++    if (!g_state) return -1;
++    char *own = static_cast<char *>(malloc(768));
++    if (!own) return -1;
++    g_state(own, 768);
++    const int a = json_auto(own);
++    free(own);
++    return a;
++}
++
++/* auto del ambiental según su último reporte; -1 si no hay enlace fresco. */
++static int amb_auto_cached() {
++    if (!g_amb_mx) return -1;
++    char *amb = static_cast<char *>(malloc(aqua::kAmbMaxJson + 64));
++    if (!amb) return -1;
++    int a = -1;
++    if (xSemaphoreTake(g_amb_mx, pdMS_TO_TICKS(50)) == pdTRUE) {
++        g_amb.to_json(amb, aqua::kAmbMaxJson + 64, millis());
++        xSemaphoreGive(g_amb_mx);
++        if (strstr(amb, "\"link\":\"ok\"") != nullptr) a = json_auto(amb);
+     }
++    free(amb);
++    return a;
++}
++
++/* Reenvía una orden al ambiental. Devuelve el código HTTP (<=0 sin respuesta). */
++static int amb_forward(const String &c, String *body) {
++    if (xSemaphoreTake(g_http_mx, pdMS_TO_TICKS(2000)) != pdTRUE) return -100;
+     int code = -1;
+-    String body;
+-    bool began = false;
+     {
+         WiFiClient cl;
+         HTTPClient http;
+         http.setConnectTimeout(kAmbTimeoutMs);
+         http.setTimeout(kAmbTimeoutMs);
+         const String url = String(kAmbBase) + "/api/cmd?c=" + url_enc(c) + "&k=" + url_enc(PT_API_TOKEN);
+-        began = http.begin(cl, url);
+-        if (began) {
++        if (http.begin(cl, url)) {
+             code = http.GET();
+-            if (code > 0) body = http.getString();
++            if (code > 0 && body) *body = http.getString();
+             http.end();
+         }
+     }
+     xSemaphoreGive(g_http_mx);
+-    if (!began || code <= 0) {
++    return code;
++}
++
++static bool is_amb_manual_cmd(const String &c) {
++    return c == "FAN 1 0" || c == "FAN 1 1" || c == "FAN 2 0" || c == "FAN 2 1" || c == "HEAT 1" || c == "HEAT 0";
++}
++
++static void mode_sync() {
++    const unsigned long now = millis();
++    const bool force = g_mode_force;
++    if (!force && now - g_mode_check_ms < kModeCheckMs) return;
++    g_mode_check_ms = now;
++    if (static_cast<long>(now - g_mode_hold_until) < 0) return;
++    g_mode_force = false;
++    const int mine = own_auto();
++    const int amb = amb_auto_cached();
++    if (mine < 0 || amb < 0 || mine == amb) return;
++    const String c = mine ? "AUTO 1" : "AUTO 0";
++    const int code = amb_forward(c, nullptr);
++    /* Si el ambiental no respondió 200 (sin enlace, token distinto), reintenta cada 10 s. */
++    g_mode_hold_until = millis() + (code == 200 ? kModeHoldMs : 10000UL);
++    Serial.printf("modo: ambiental en %s, acuatico en %s -> %s (%d)\n",
++                  amb ? "AUTO" : "MANUAL", mine ? "AUTO" : "MANUAL", c.c_str(), code);
++}
++
++/* Corre en la tarea web (no en loop()). Comparte el cliente HTTP con la publicación. */
++static void h_amb_cmd() {
++    const bool lan = misma_lan_sta();
++    if (!token_ok() && !lan) { reply_json(401, "{\"ok\":false,\"reply\":\"token invalido\"}"); return; }
++    String c = g_srv.arg("c");
++    if (!clean_cmd(c) || !aqua::amb_cmd_allowed(c.c_str()) || (!token_ok() && !lan_cmd_ok(c.c_str(), true))) {
++        reply_json(400, "{\"ok\":false,\"reply\":\"orden no permitida\"}");
++        return;
++    }
++    /* Modo global: AUTO x al ambiental también vale para el acuático, y una orden manual
++       al ambiental pasa el acuático a MANUAL (si no, la sincronización lo devolvería a AUTO). */
++    if (c == "AUTO 0" || c == "AUTO 1") {
++        char r[64] = {0};
++        g_cmd(c.c_str(), r, sizeof r);
++        Serial.printf("modo: %s (via ambiental) -> %s\n", c.c_str(), r);
++    } else if (is_amb_manual_cmd(c) && own_auto() == 1) {
++        char r[64] = {0};
++        g_cmd("AUTO 0", r, sizeof r);
++        Serial.printf("modo: MANUAL por orden %s -> %s\n", c.c_str(), r);
++    }
++    String body;
++    const int code = amb_forward(c, &body);
++    if (c.startsWith("AUTO ") || is_amb_manual_cmd(c)) g_mode_hold_until = millis() + kModeHoldMs;
++    if (code == -100) {
++        reply_json(504, "{\"ok\":false,\"reply\":\"http ocupado\"}");
++        return;
++    }
++    if (code <= 0) {
+         Serial.printf("amb cmd: %s -> sin respuesta (%d)\n", c.c_str(), code);
++        g_mode_hold_until = 0;
++        g_mode_force = true;   // reintenta el modo apenas haya reporte fresco
+         reply_json(504, "{\"ok\":false,\"reply\":\"ambiental sin enlace\"}");
+         return;
+     }
+@@ -521,6 +618,7 @@
+         now_apply();
+         anunciar_lan();
+         g_srv.handleClient();
++        mode_sync();
+         vTaskDelay(pdMS_TO_TICKS(2));
+     }
+ }

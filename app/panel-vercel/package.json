@@ -1,0 +1,16 @@
+{
+  "name": "pt-banco-acuatico",
+  "private": true,
+  "type": "module",
+  "description": "Panel de solo lectura del banco acuático.",
+  "scripts": {
+    "dev": "node server.mjs",
+    "test": "node test-local.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.11.3"
+  }
+}

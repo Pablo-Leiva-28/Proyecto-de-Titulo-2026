@@ -1,0 +1,69 @@
+{
+  "corrida_anterior": "D:\\PT\\practica\\ml\\runs\\2026-11-30-capsula",
+  "rmse_anterior_c": 0.3545279742105873,
+  "persistencia_rmse_c": 0.4413841863954812,
+  "n_test": 5,
+  "corte": "2026-11-28T15:29:38-03:00",
+  "val_start": "2026-11-28T11:51:14.600000-03:00",
+  "t_agua_c": "excluida",
+  "forecast_weights_h": "no modificado",
+  "ensayos": [
+    {
+      "nombre": "continua_4_2_1",
+      "arquitectura": "4 → 2 ReLU → 1 lineal",
+      "unidades": 2,
+      "n_params": 13,
+      "learning_rate": 0.0001,
+      "epochs_ran": 63,
+      "best_epoch": 23,
+      "rmse_c": 0.35400005413842706,
+      "mae_c": 0.28540612792968856,
+      "y_mean": 24.56602523659306,
+      "y_std": 1.7371331324535395,
+      "partida": "D:\\PT\\practica\\ml\\runs\\2026-11-30-capsula\\model.keras",
+      "x_mean": [
+        24.465110410094642,
+        24.486971608832818,
+        20.01485804416404,
+        20.035646687697163
+      ],
+      "x_std": [
+        1.6951306409884206,
+        1.7617460624245458,
+        1.6917869135683428,
+        1.744359628171437
+      ]
+    },
+    {
+      "nombre": "ancha_4_4_1",
+      "arquitectura": "4 → 4 ReLU → 1 lineal",
+      "unidades": 4,
+      "n_params": 25,
+      "learning_rate": 0.001,
+      "epochs_ran": 41,
+      "best_epoch": 1,
+      "rmse_c": 0.8888649348829009,
+      "mae_c": 0.7044985351562503,
+      "y_mean": 24.56602523659306,
+      "y_std": 1.7371331324535395,
+      "partida": "pesos nuevos, mismo corte",
+      "x_mean": [
+        24.465110410094642,
+        24.486971608832818,
+        20.01485804416404,
+        20.035646687697163
+      ],
+      "x_std": [
+        1.6951306409884206,
+        1.7617460624245458,
+        1.6917869135683428,
+        1.744359628171437
+      ]
+    }
+  ],
+  "elegido": "continua_4_2_1",
+  "rmse_c": 0.35400005413842706,
+  "mae_c": 0.28540612792968856,
+  "bajo_respecto_a_hoy": 1,
+  "bajo_respecto_a_persistencia": 1
+}

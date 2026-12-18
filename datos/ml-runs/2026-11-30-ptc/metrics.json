@@ -1,0 +1,142 @@
+{
+  "fuente": "registro_pt_modos_c0cf.csv",
+  "sha256": "0b1cab9858df5c793e0b4efbf526fe3463560f618029924e8419d544e23f57c0",
+  "no_usado": [
+    "serie_ejemplo_263e.csv",
+    "Búzios",
+    "t_agua_c",
+    "tramo manual",
+    "registro_pt_809f.csv"
+  ],
+  "zona": "America/Santiago",
+  "horizonte": "1 h",
+  "arquitectura": "5 → 2 ReLU → 1 lineal",
+  "entradas": [
+    "t_int(t)",
+    "t_int(t-1h)",
+    "t_ext(t)",
+    "t_ext(t-1h)",
+    "ptc"
+  ],
+  "ptc": "1 si la media de heater en [t, t+1h) es >= 0.5; 0 si no. Misma pieza, sin interpolar.",
+  "t_hat_set": "en el firmware la quinta entrada va en 1",
+  "n_params": 15,
+  "n_fit_denso": 269,
+  "n_val_denso": 97,
+  "n_test_horario": 6,
+  "salida": "t_int + delta",
+  "elegido_por": "menor RMSE de validacion, antes del test",
+  "val_rmse_directa_c": 0.49816430172910964,
+  "val_rmse_residual_c": 0.22447775403830109,
+  "epochs_ran": 180,
+  "best_epoch": 165,
+  "learning_rate": 0.001,
+  "batch_size": 32,
+  "l2": 0.001,
+  "patience": 15,
+  "seed": 42,
+  "x_mean": [
+    26.467620817843855,
+    26.30100371747209,
+    20.75910780669145,
+    20.78672862453531,
+    0.2342007434944238
+  ],
+  "x_std": [
+    0.8217183856355681,
+    0.6213100112646701,
+    1.7164708172423533,
+    1.5212652740932626,
+    0.423498235227824
+  ],
+  "y_mean": 0.04579925650557621,
+  "y_std": 0.2634342335190736,
+  "rmse_c": 0.5962078648058249,
+  "mae_c": 0.37310192883014714,
+  "sesgo_c": 0.32732179184754706,
+  "persistencia_rmse_c": 0.6038625671458692,
+  "persistencia_mae_c": 0.35833333333333367,
+  "por_tramo": {
+    "auto26": {
+      "mlp": {
+        "n": 4,
+        "rmse_c": 0.04802561244458401,
+        "mae_c": 0.04455673515796743,
+        "sesgo_c": -0.024113470315932695
+      },
+      "persistencia": {
+        "n": 4,
+        "rmse_c": 0.04847679857416318,
+        "mae_c": 0.04500000000000082,
+        "sesgo_c": -0.024999999999999467
+      }
+    },
+    "seguir_exterior": {
+      "mlp": {
+        "n": 2,
+        "rmse_c": 1.030426385176354,
+        "mae_c": 1.0301923161745066,
+        "sesgo_c": 1.0301923161745066
+      },
+      "persistencia": {
+        "n": 2,
+        "rmse_c": 1.0436714042264443,
+        "mae_c": 0.9849999999999994,
+        "sesgo_c": 0.9849999999999994
+      }
+    }
+  },
+  "piezas": [
+    {
+      "tramo": "auto26",
+      "n": 433,
+      "inicio": "2026-11-29T00:51:00-03:00",
+      "fin": "2026-11-29T15:15:19-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0,
+      "val_start": "2026-11-29T09:29:35.400000-03:00",
+      "corte_75": "2026-11-29T11:39:14.250000-03:00",
+      "n_fit_denso": 200,
+      "n_val_denso": 64,
+      "n_test_horario": 4,
+      "heater_unos": 163,
+      "heater_ceros": 270
+    },
+    {
+      "tramo": "seguir_exterior",
+      "n": 216,
+      "inicio": "2026-11-29T15:17:19-03:00",
+      "fin": "2026-11-29T22:27:44-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0,
+      "val_start": "2026-11-29T19:35:34-03:00",
+      "corte_75": "2026-11-29T20:40:07.750000-03:00",
+      "n_fit_denso": 69,
+      "n_val_denso": 33,
+      "n_test_horario": 2,
+      "heater_unos": 0,
+      "heater_ceros": 216
+    },
+    {
+      "tramo": "seguir_exterior",
+      "n": 47,
+      "inicio": "2026-11-29T22:45:12-03:00",
+      "fin": "2026-11-30T00:17:18-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0,
+      "val_start": "2026-11-29T23:40:27.600000-03:00",
+      "corte_75": "2026-11-29T23:54:16.500000-03:00",
+      "n_fit_denso": 0,
+      "n_val_denso": 0,
+      "n_test_horario": 0,
+      "heater_unos": 0,
+      "heater_ceros": 47
+    }
+  ],
+  "ptc_fit_unos": 63,
+  "ptc_fit_ceros": 206,
+  "ptc_test_unos": 2,
+  "ptc_test_ceros": 4,
+  "corte_de_luz_interpolado": false,
+  "forecast_weights_h": "lo escribe el paso de firmware, no este script"
+}

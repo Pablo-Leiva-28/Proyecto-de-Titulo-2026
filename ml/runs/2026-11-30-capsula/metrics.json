@@ -1,0 +1,525 @@
+{
+  "fuente": "registro_pt_modos_c0cf.csv y registro_pt_809f.csv",
+  "no_usado": [
+    "serie_ejemplo_263e.csv",
+    "Búzios",
+    "t_agua_c como entrada",
+    "forecast_weights.h (no reemplazado)"
+  ],
+  "sha256": {
+    "registro_pt_modos_c0cf.csv": "0b1cab9858df5c793e0b4efbf526fe3463560f618029924e8419d544e23f57c0",
+    "registro_pt_809f.csv": "8507da67e37acf0fa60e3e9999c510d94ed510a44ba1fd3f2f106fece2484d13"
+  },
+  "zona": "America/Santiago",
+  "horizonte": "1 h",
+  "paso_log_s": 120,
+  "tolerancia_emparejado_s": 90,
+  "hueco_max_mismo_tramo_s": 180,
+  "regla_prueba": "Corte al 75 % del tramo manual (modo_amb 0, actuadores en 0), desde la primera lectura válida hasta la última antes del AUTO. Los huecos de 203 s y 255 s parten la serie: un origen solo usa lecturas de su pieza. No se interpola. La prueba queda en la última pieza, que empieza después de las 14:03. Ganador = menor RMSE entre persistencia, MLP de Santiago con cruce, ARX reajustado y MLP 4-2-1 con T exterior.",
+  "tramo_manual": {
+    "inicio": "2026-11-27T21:17:41-03:00",
+    "fin": "2026-11-28T21:33:37-03:00",
+    "n_filas": 727,
+    "n_piezas": 3,
+    "piezas": [
+      {
+        "n": 98,
+        "inicio": "2026-11-27T21:17:41-03:00",
+        "fin": "2026-11-28T00:32:04-03:00",
+        "dt_mediano_s": 120.0,
+        "dt_max_s": 126.0
+      },
+      {
+        "n": 403,
+        "inicio": "2026-11-28T00:35:27-03:00",
+        "fin": "2026-11-28T13:58:59-03:00",
+        "dt_mediano_s": 120.0,
+        "dt_max_s": 121.0
+      },
+      {
+        "n": 226,
+        "inicio": "2026-11-28T14:03:14-03:00",
+        "fin": "2026-11-28T21:33:37-03:00",
+        "dt_mediano_s": 120.0,
+        "dt_max_s": 123.0
+      }
+    ],
+    "actuadores": "fan=fan2=heater=0",
+    "modo_amb": 0,
+    "t_int_min_c": 21.81,
+    "t_int_max_c": 28.7,
+    "val_start": "2026-11-28T11:51:14.600000-03:00",
+    "corte_75": "2026-11-28T15:29:38-03:00",
+    "n_train_horario": 12,
+    "n_test_horario": 5,
+    "huecos_no_interpolados_s": [
+      203.0,
+      255.0
+    ]
+  },
+  "piezas_por_hueco": [
+    {
+      "n": 98,
+      "inicio": "2026-11-27T21:17:41-03:00",
+      "fin": "2026-11-28T00:32:04-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 126.0,
+      "modo_amb": [
+        0
+      ],
+      "fan_max": 0.0,
+      "fan2_max": 0.0,
+      "heater_max": 0.0
+    },
+    {
+      "n": 403,
+      "inicio": "2026-11-28T00:35:27-03:00",
+      "fin": "2026-11-28T13:58:59-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0,
+      "modo_amb": [
+        0
+      ],
+      "fan_max": 0.0,
+      "fan2_max": 0.0,
+      "heater_max": 0.0
+    },
+    {
+      "n": 226,
+      "inicio": "2026-11-28T14:03:14-03:00",
+      "fin": "2026-11-28T21:33:37-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 123.0,
+      "modo_amb": [
+        0
+      ],
+      "fan_max": 0.0,
+      "fan2_max": 0.0,
+      "heater_max": 0.0
+    },
+    {
+      "n": 4,
+      "inicio": "2026-11-28T23:25:22-03:00",
+      "fin": "2026-11-28T23:31:23-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0,
+      "modo_amb": [
+        0,
+        1
+      ],
+      "fan_max": 1.0,
+      "fan2_max": 0.0,
+      "heater_max": 0.0
+    },
+    {
+      "n": 649,
+      "inicio": "2026-11-29T00:51:00-03:00",
+      "fin": "2026-11-29T22:27:44-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0,
+      "modo_amb": [
+        1
+      ],
+      "fan_max": 1.0,
+      "fan2_max": 1.0,
+      "heater_max": 1.0
+    },
+    {
+      "n": 47,
+      "inicio": "2026-11-29T22:45:12-03:00",
+      "fin": "2026-11-30T00:17:18-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 121.0,
+      "modo_amb": [
+        1
+      ],
+      "fan_max": 1.0,
+      "fan2_max": 1.0,
+      "heater_max": 0.0
+    }
+  ],
+  "registro_809f": {
+    "n": 37,
+    "piezas": [
+      {
+        "n": 33,
+        "inicio": "2026-11-27T01:44:43-03:00",
+        "fin": "2026-11-27T02:48:45-03:00",
+        "dt_mediano_s": 120.0,
+        "dt_max_s": 121.0,
+        "origenes_horarios_1h": 0,
+        "actuadores_max": 0.0
+      },
+      {
+        "n": 4,
+        "inicio": "2026-11-27T06:39:02-03:00",
+        "fin": "2026-11-27T06:45:02-03:00",
+        "dt_mediano_s": 120.0,
+        "dt_max_s": 120.0,
+        "origenes_horarios_1h": 0,
+        "actuadores_max": 0.0
+      }
+    ],
+    "uso": "audited; no entra al ajuste porque ninguna pieza continua arma un origen +1 h"
+  },
+  "extractor": {
+    "fan2_pasa_a_1": "2026-11-29T15:17:19-03:00",
+    "subsegmento_marcado": "2026-11-29 18:00 a 18:30 America/Santiago",
+    "n_filas_subsegmento": 15,
+    "fan2_en_subsegmento": [
+      1.0
+    ],
+    "nota": "En el CSV fan2 ya está en 1 desde las 15:17 y no cambia entre 18:00 y 18:30. El subsegmento se marca por la nota de Pablo, no por un flanco del registro."
+  },
+  "corte_de_luz": {
+    "antes": "2026-11-29T22:27:44-03:00",
+    "despues": "2026-11-29T22:43:12-03:00",
+    "interpolado": 0
+  },
+  "mlp_santiago": {
+    "pesos": "C:\\Users\\pablo\\AppData\\Local\\Cursor\\AgentStores\\cursor_agent_stores\\bc-22c810c0-09dc-4bfb-83d1-424f447e6daf\\files\\internal\\reentrenamiento-capsula\\mlp_santiago_pesos_a067.json",
+    "corrida": "D:\\PT\\practica\\ml\\runs\\2026-11-23-santiago",
+    "arquitectura": "2 → 32 ReLU → 8 ReLU → 3 ReLU → 3 lineal",
+    "cruce": "t_int + (t_ext_hat_1h - t_ext)",
+    "reproduccion_t_ext_hat_del_registro": {
+      "n": 1424,
+      "mae_c": 0.0025324849785552327,
+      "max_abs_c": 0.004995232868513
+    },
+    "reentrenado": 0
+  },
+  "ar2_documentado": {
+    "a": 0.5475,
+    "b1": 1.78306,
+    "b2": -0.81602,
+    "reajustado": 0
+  },
+  "ar2_reajustado": {
+    "a": 6.528013548616112,
+    "b1": 1.1925378045574195,
+    "b2": -0.4513259650097162,
+    "rank": 3
+  },
+  "arx": {
+    "forma": "T_int(t+1h) = a + b1*T_int(t) + b2*T_int(t-1h) + c*T_ext(t)",
+    "a": 8.13811583210385,
+    "b1": 0.8088776365433109,
+    "b2": -0.4127037116747474,
+    "c": 0.3409884889627237,
+    "rank": 4,
+    "n_train": 12
+  },
+  "mlp2_text": {
+    "arquitectura": "4 → 2 ReLU → 1 lineal",
+    "entradas": [
+      "t_int(t)",
+      "t_int(t-1h)",
+      "t_ext(t)",
+      "t_ext(t-1h)"
+    ],
+    "t_agua_c": "excluida",
+    "n_params": 13,
+    "n_fit_denso": 317,
+    "n_val_denso": 64,
+    "epochs_ran": 110,
+    "best_epoch": 95,
+    "learning_rate": 0.001,
+    "batch_size": 32,
+    "l2": 0.001,
+    "patience": 15,
+    "seed": 42,
+    "shuffle": "solo dentro del ajuste; el corte es temporal",
+    "x_mean": [
+      24.465110410094642,
+      24.486971608832818,
+      20.01485804416404,
+      20.035646687697163
+    ],
+    "x_std": [
+      1.6951306409884206,
+      1.7617460624245458,
+      1.6917869135683428,
+      1.744359628171437
+    ],
+    "y_mean": 24.56602523659306,
+    "y_std": 1.7371331324535395,
+    "nota": "32-8-3 no se ajustó: 399 parámetros no caben en las horas independientes de este banco."
+  },
+  "prueba_manual": {
+    "persistencia": {
+      "n": 5,
+      "rmse_c": 0.4413841863954812,
+      "mae_c": 0.31400000000000006,
+      "sesgo_c": 0.27800000000000014
+    },
+    "mlp_ambiental": {
+      "n": 5,
+      "rmse_c": 3.15664562034971,
+      "mae_c": 3.1404760389158013,
+      "sesgo_c": -3.1404760389158013
+    },
+    "t_hat_firmware": {
+      "n": 5,
+      "rmse_c": 3.1587529184790637,
+      "mae_c": 3.1440000000000006,
+      "sesgo_c": -3.1440000000000006
+    },
+    "ar2_documentado": {
+      "n": 5,
+      "rmse_c": 0.5258982779912326,
+      "mae_c": 0.48998359999999935,
+      "sesgo_c": -0.15659279999999712
+    },
+    "ar2_reajustado": {
+      "n": 5,
+      "rmse_c": 0.6625649446447515,
+      "mae_c": 0.5744771265276896,
+      "sesgo_c": -0.5238028958247071
+    },
+    "arx": {
+      "n": 5,
+      "rmse_c": 0.6727697392326966,
+      "mae_c": 0.5469618241867323,
+      "sesgo_c": -0.5469618241867323
+    },
+    "mlp2_text": {
+      "n": 5,
+      "rmse_c": 0.3545279742105873,
+      "mae_c": 0.29650270080566515,
+      "sesgo_c": 0.08465501403808559
+    }
+  },
+  "ranking_rmse_decision": [
+    {
+      "modelo": "mlp2_text",
+      "rmse_c": 0.3545279742105873
+    },
+    {
+      "modelo": "persistencia",
+      "rmse_c": 0.4413841863954812
+    },
+    {
+      "modelo": "arx",
+      "rmse_c": 0.6727697392326966
+    },
+    {
+      "modelo": "mlp_ambiental",
+      "rmse_c": 3.15664562034971
+    }
+  ],
+  "ganador_tramo_prueba": "mlp2_text",
+  "transferencia_sin_reajustar": {
+    "auto26_modelos_del_manual": {
+      "n_origenes": 13,
+      "span": {
+        "n": 433,
+        "inicio": "2026-11-29T00:51:00-03:00",
+        "fin": "2026-11-29T15:15:19-03:00",
+        "dt_mediano_s": 120.0,
+        "dt_max_s": 121.0
+      },
+      "metricas": {
+        "persistencia": {
+          "n": 13,
+          "rmse_c": 0.03497251668205948,
+          "mae_c": 0.030000000000000044,
+          "sesgo_c": -0.0038461538461536274
+        },
+        "mlp_ambiental": {
+          "n": 13,
+          "rmse_c": 2.190738191272003,
+          "mae_c": 2.1816415364136312,
+          "sesgo_c": -2.1816415364136312
+        },
+        "t_hat_firmware": {
+          "n": 13,
+          "rmse_c": 2.198406765749302,
+          "mae_c": 2.19,
+          "sesgo_c": -2.19
+        },
+        "ar2_documentado": {
+          "n": 13,
+          "rmse_c": 0.32232380792782067,
+          "mae_c": 0.3190569384615358,
+          "sesgo_c": -0.3190569384615358
+        },
+        "ar2_reajustado": {
+          "n": 13,
+          "rmse_c": 0.21129127509304088,
+          "mae_c": 0.20824561262582966,
+          "sesgo_c": -0.20824561262582966
+        },
+        "arx": {
+          "n": 13,
+          "rmse_c": 0.8220032354582039,
+          "mae_c": 0.8060232542549151,
+          "sesgo_c": -0.8060232542549151
+        },
+        "mlp2_text": {
+          "n": 13,
+          "rmse_c": 0.4358191307924068,
+          "mae_c": 0.43347328186035156,
+          "sesgo_c": -0.43347328186035156
+        }
+      }
+    },
+    "auto_corto_23_27_23_31": {
+      "n": 3,
+      "inicio": "2026-11-28T23:27:23-03:00",
+      "fin": "2026-11-28T23:31:23-03:00",
+      "dt_mediano_s": 120.0,
+      "dt_max_s": 120.0
+    },
+    "seguir_exterior": {
+      "antes_18": {
+        "n_origenes": 0,
+        "span": {
+          "n": 82,
+          "inicio": "2026-11-29T15:17:19-03:00",
+          "fin": "2026-11-29T17:59:29-03:00",
+          "dt_mediano_s": 120.0,
+          "dt_max_s": 121.0
+        }
+      },
+      "extractor_18_00_18_30": {
+        "n_origenes": 0,
+        "span": {
+          "n": 15,
+          "inicio": "2026-11-29T18:01:30-03:00",
+          "fin": "2026-11-29T18:29:31-03:00",
+          "dt_mediano_s": 120.0,
+          "dt_max_s": 121.0
+        }
+      },
+      "despues_18_30_hasta_corte": {
+        "n_origenes": 2,
+        "span": {
+          "n": 119,
+          "inicio": "2026-11-29T18:31:31-03:00",
+          "fin": "2026-11-29T22:27:44-03:00",
+          "dt_mediano_s": 120.0,
+          "dt_max_s": 121.0
+        },
+        "metricas": {
+          "persistencia": {
+            "n": 2,
+            "rmse_c": 1.0436714042264443,
+            "mae_c": 0.9849999999999994,
+            "sesgo_c": 0.9849999999999994
+          },
+          "mlp_ambiental": {
+            "n": 2,
+            "rmse_c": 2.472115950875862,
+            "mae_c": 2.459299282410189,
+            "sesgo_c": -2.459299282410189
+          },
+          "t_hat_firmware": {
+            "n": 2,
+            "rmse_c": 2.472670621008792,
+            "mae_c": 2.460000000000001,
+            "sesgo_c": -2.460000000000001
+          },
+          "ar2_documentado": {
+            "n": 2,
+            "rmse_c": 0.6165979152165353,
+            "mae_c": 0.5964482999999987,
+            "sesgo_c": -0.15634069999999767
+          },
+          "ar2_reajustado": {
+            "n": 2,
+            "rmse_c": 0.37019018466273523,
+            "mae_c": 0.32410007157747955,
+            "sesgo_c": 0.17888520459809598
+          },
+          "arx": {
+            "n": 2,
+            "rmse_c": 0.45872141667177313,
+            "mae_c": 0.3800763312910185,
+            "sesgo_c": 0.25684104131878627
+          },
+          "mlp2_text": {
+            "n": 2,
+            "rmse_c": 1.0342375042008511,
+            "mae_c": 1.0341986465454092,
+            "sesgo_c": 1.0341986465454092
+          }
+        }
+      }
+    },
+    "despues_del_corte": {
+      "n_origenes": 0,
+      "span": {
+        "n": 47,
+        "inicio": "2026-11-29T22:45:12-03:00",
+        "fin": "2026-11-30T00:17:18-03:00",
+        "dt_mediano_s": 120.0,
+        "dt_max_s": 121.0
+      }
+    }
+  },
+  "auto26_split_propio": {
+    "n_train": 9,
+    "n_test": 3,
+    "corte": "2026-11-29T11:39:14.250000-03:00",
+    "rank": 4,
+    "coef": [
+      31.720065773963757,
+      -0.10994421243295407,
+      -0.10249524478242572,
+      -0.010023509726147586
+    ],
+    "metricas": {
+      "persistencia": {
+        "n": 3,
+        "rmse_c": 0.04795831523312679,
+        "mae_c": 0.04333333333333419,
+        "sesgo_c": -0.01666666666666572
+      },
+      "mlp_ambiental": {
+        "n": 3,
+        "rmse_c": 1.9901300186407045,
+        "mae_c": 1.9822366586147808,
+        "sesgo_c": -1.9822366586147808
+      },
+      "t_hat_firmware": {
+        "n": 3,
+        "rmse_c": 2.0004249548533415,
+        "mae_c": 1.996666666666665,
+        "sesgo_c": -1.996666666666665
+      },
+      "ar2_documentado": {
+        "n": 3,
+        "rmse_c": 0.32441042551214505,
+        "mae_c": 0.3182960666666628,
+        "sesgo_c": -0.3182960666666628
+      },
+      "ar2_reajustado": {
+        "n": 3,
+        "rmse_c": 0.22106414563185464,
+        "mae_c": 0.21521991176469277,
+        "sesgo_c": -0.21521991176469277
+      },
+      "arx": {
+        "n": 3,
+        "rmse_c": 0.05662107709426296,
+        "mae_c": 0.041158663287513754,
+        "sesgo_c": -0.03533852724782586
+      },
+      "mlp2_text": {
+        "n": 3,
+        "rmse_c": 0.46699623653863104,
+        "mae_c": 0.462658589680989,
+        "sesgo_c": -0.462658589680989
+      },
+      "arx_ajustado_en_auto26": {
+        "n": 3,
+        "rmse_c": 0.05662107709426296,
+        "mae_c": 0.041158663287513754,
+        "sesgo_c": -0.03533852724782586
+      }
+    },
+    "nota": "ARX ajustado solo en el primer 75 % de AUTO 26 °C. mlp2_text de esta tabla sigue siendo el del tramo manual."
+  },
+  "tensorflow": "2.21.0",
+  "firmware": "forecast_weights.h no se modificó; no hay pesos nuevos para flashear"
+}

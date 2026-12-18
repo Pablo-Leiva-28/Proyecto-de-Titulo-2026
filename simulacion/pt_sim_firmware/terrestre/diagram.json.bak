@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "author": "PT HIPI02 - nodo ambiental (simulacion)",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "chip-sht30", "id": "sht30", "top": -150, "left": -220, "attrs": { "temperature": "20", "humidity": "50" } },
+    { "type": "chip-scd41", "id": "scd41", "top": -40, "left": -220, "attrs": { "co2": "800" } },
+    { "type": "wokwi-resistor", "id": "r_sda", "top": -110, "left": 150, "rotate": 90, "attrs": { "value": "4700" } },
+    { "type": "wokwi-resistor", "id": "r_scl", "top": -110, "left": 180, "rotate": 90, "attrs": { "value": "4700" } },
+    { "type": "wokwi-led", "id": "led_fan", "top": 150, "left": 250, "attrs": { "color": "green", "label": "VENT P0 GPIO25" } },
+    { "type": "wokwi-led", "id": "led_ext", "top": 150, "left": 310, "attrs": { "color": "yellow", "label": "EXTRACCION P1 GPIO26" } },
+    { "type": "wokwi-led", "id": "led_ptc", "top": 150, "left": 370, "attrs": { "color": "red", "label": "PTC 50W P2 GPIO27" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 230, "left": 240, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r2", "top": 230, "left": 300, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r3", "top": 230, "left": 360, "rotate": 90, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "sht30:VCC", "esp:3V3", "red", [] ], [ "sht30:GND", "esp:GND.1", "black", [] ],
+    [ "sht30:SDA", "esp:21", "blue", [] ], [ "sht30:SCL", "esp:22", "orange", [] ],
+    [ "scd41:VCC", "esp:3V3", "red", [] ], [ "scd41:GND", "esp:GND.1", "black", [] ],
+    [ "scd41:SDA", "esp:21", "blue", [] ], [ "scd41:SCL", "esp:22", "orange", [] ],
+    [ "r_sda:1", "esp:3V3", "red", [] ], [ "r_sda:2", "esp:21", "blue", [] ],
+    [ "r_scl:1", "esp:3V3", "red", [] ], [ "r_scl:2", "esp:22", "orange", [] ],
+    [ "esp:25", "r1:1", "green", [] ], [ "r1:2", "led_fan:A", "green", [] ], [ "led_fan:C", "esp:GND.2", "black", [] ],
+    [ "esp:26", "r2:1", "yellow", [] ], [ "r2:2", "led_ext:A", "yellow", [] ], [ "led_ext:C", "esp:GND.2", "black", [] ],
+    [ "esp:27", "r3:1", "red", [] ], [ "r3:2", "led_ptc:A", "red", [] ], [ "led_ptc:C", "esp:GND.2", "black", [] ]
+  ],
+  "dependencies": {}
+}

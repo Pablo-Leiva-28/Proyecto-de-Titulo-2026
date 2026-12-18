@@ -1,0 +1,656 @@
+{
+ "version": 1,
+ "author": "PT HIPI02 - nodo acuatico (simulacion)",
+ "editor": "wokwi",
+ "parts": [
+  {
+   "type": "board-esp32-devkit-c-v4",
+   "id": "esp",
+   "top": 0,
+   "left": 0,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-ds18b20",
+   "id": "ds18",
+   "top": -120,
+   "left": -150,
+   "attrs": {
+    "temperature": "20"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "r_pu",
+   "top": -60,
+   "left": -60,
+   "rotate": 90,
+   "attrs": {
+    "value": "4700"
+   }
+  },
+  {
+   "type": "wokwi-potentiometer",
+   "id": "pot_turb",
+   "top": 200,
+   "left": -250,
+   "attrs": {
+    "label": "TS-300B (salida divisor 10k/20k)"
+   }
+  },
+  {
+   "type": "chip-a02yyuw",
+   "id": "a02",
+   "top": 250,
+   "left": -300,
+   "attrs": {
+    "distance": "500"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_Q1",
+   "top": -80,
+   "left": 300,
+   "attrs": {
+    "text": "Q1 IRLZ44N\nGPIO25 -> BOMBA1\n6 V via FUSE2"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rg_Q1",
+   "top": -20,
+   "left": 300,
+   "rotate": 0,
+   "attrs": {
+    "value": "100"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rpd_Q1",
+   "top": 20,
+   "left": 300,
+   "rotate": 90,
+   "attrs": {
+    "value": "100000"
+   }
+  },
+  {
+   "type": "wokwi-relay-module",
+   "id": "Q1",
+   "top": 70,
+   "left": 300,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-led",
+   "id": "load_Q1",
+   "top": 170,
+   "left": 320,
+   "attrs": {
+    "color": "green",
+    "label": "BOMBA1"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rl_Q1",
+   "top": 240,
+   "left": 300,
+   "rotate": 90,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "td_Q1",
+   "top": 170,
+   "left": 370,
+   "attrs": {
+    "text": "D5 1N5408\n(flyback, no simulado)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_Q2",
+   "top": -80,
+   "left": 470,
+   "attrs": {
+    "text": "Q2 IRLZ44N\nGPIO26 -> BOMBA2\n6 V via FUSE2"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rg_Q2",
+   "top": -20,
+   "left": 470,
+   "rotate": 0,
+   "attrs": {
+    "value": "100"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rpd_Q2",
+   "top": 20,
+   "left": 470,
+   "rotate": 90,
+   "attrs": {
+    "value": "100000"
+   }
+  },
+  {
+   "type": "wokwi-relay-module",
+   "id": "Q2",
+   "top": 70,
+   "left": 470,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-led",
+   "id": "load_Q2",
+   "top": 170,
+   "left": 490,
+   "attrs": {
+    "color": "green",
+    "label": "BOMBA2"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rl_Q2",
+   "top": 240,
+   "left": 470,
+   "rotate": 90,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "td_Q2",
+   "top": 170,
+   "left": 540,
+   "attrs": {
+    "text": "D6 1N5408\n(flyback, no simulado)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_Q3",
+   "top": -80,
+   "left": 640,
+   "attrs": {
+    "text": "Q3 IRLZ44N\nGPIO27 -> BOMBA3\n6 V via FUSE2"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rg_Q3",
+   "top": -20,
+   "left": 640,
+   "rotate": 0,
+   "attrs": {
+    "value": "100"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rpd_Q3",
+   "top": 20,
+   "left": 640,
+   "rotate": 90,
+   "attrs": {
+    "value": "100000"
+   }
+  },
+  {
+   "type": "wokwi-relay-module",
+   "id": "Q3",
+   "top": 70,
+   "left": 640,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-led",
+   "id": "load_Q3",
+   "top": 170,
+   "left": 660,
+   "attrs": {
+    "color": "green",
+    "label": "BOMBA3"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rl_Q3",
+   "top": 240,
+   "left": 640,
+   "rotate": 90,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "td_Q3",
+   "top": 170,
+   "left": 710,
+   "attrs": {
+    "text": "D7 1N5408\n(flyback, no simulado)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_Q4",
+   "top": -80,
+   "left": 810,
+   "attrs": {
+    "text": "Q4 IRLZ44N\nGPIO14 -> VALVUL (valvula)\n6 V via FUSE2 (revisar si es de 12 V)"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rg_Q4",
+   "top": -20,
+   "left": 810,
+   "rotate": 0,
+   "attrs": {
+    "value": "100"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rpd_Q4",
+   "top": 20,
+   "left": 810,
+   "rotate": 90,
+   "attrs": {
+    "value": "100000"
+   }
+  },
+  {
+   "type": "wokwi-relay-module",
+   "id": "Q4",
+   "top": 70,
+   "left": 810,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-led",
+   "id": "load_Q4",
+   "top": 170,
+   "left": 830,
+   "attrs": {
+    "color": "blue",
+    "label": "VALVUL (valvula)"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "rl_Q4",
+   "top": 240,
+   "left": 810,
+   "rotate": 90,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "td_Q4",
+   "top": 170,
+   "left": 880,
+   "attrs": {
+    "text": "D8 1N5408\n(flyback, no simulado)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_power",
+   "top": -330,
+   "left": 300,
+   "attrs": {
+    "text": "BLOQUES NO SIMULADOS (solo referencia, ver docs/):\nFUENTE 12V -> FUSEHO -> D1 -> riel 12 V\nriel 12 V -> U1 LM2596 -> 6 V -> FUSE2 x4 -> bombas y valvula\nriel 12 V -> U2 LM2596 -> 5 V -> ESP32, A02YYUW, DS18B20, TS-300B\nPistas 0,254 mm (max ~1 A)"
+   }
+  },
+  {
+   "type": "wokwi-text",
+   "id": "t_title",
+   "top": -380,
+   "left": 300,
+   "attrs": {
+    "text": "PT nodo ACUATICO  |  Qn = rele como sustituto del MOSFET (Wokwi no tiene MOSFET); LED = carga"
+   }
+  }
+ ],
+ "connections": [
+  [
+   "esp:TX",
+   "$serialMonitor:RX",
+   "",
+   []
+  ],
+  [
+   "esp:RX",
+   "$serialMonitor:TX",
+   "",
+   []
+  ],
+  [
+   "ds18:GND",
+   "esp:GND.1",
+   "black",
+   []
+  ],
+  [
+   "ds18:VCC",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "ds18:DQ",
+   "esp:4",
+   "yellow",
+   []
+  ],
+  [
+   "r_pu:1",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "r_pu:2",
+   "esp:4",
+   "yellow",
+   []
+  ],
+  [
+   "pot_turb:GND",
+   "esp:GND.1",
+   "black",
+   []
+  ],
+  [
+   "pot_turb:VCC",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "pot_turb:SIG",
+   "esp:VP",
+   "orange",
+   []
+  ],
+  [
+   "a02:VCC",
+   "esp:5V",
+   "red",
+   []
+  ],
+  [
+   "a02:GND",
+   "esp:GND.1",
+   "black",
+   []
+  ],
+  [
+   "a02:TX",
+   "esp:16",
+   "purple",
+   []
+  ],
+  [
+   "a02:RX",
+   "esp:17",
+   "gray",
+   []
+  ],
+  [
+   "esp:25",
+   "rg_Q1:1",
+   "green",
+   []
+  ],
+  [
+   "rg_Q1:2",
+   "rpd_Q1:1",
+   "green",
+   []
+  ],
+  [
+   "rpd_Q1:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "rg_Q1:2",
+   "Q1:IN",
+   "green",
+   []
+  ],
+  [
+   "Q1:VCC",
+   "esp:5V",
+   "red",
+   []
+  ],
+  [
+   "Q1:GND",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "Q1:COM",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "Q1:NO",
+   "load_Q1:A",
+   "green",
+   []
+  ],
+  [
+   "load_Q1:C",
+   "rl_Q1:1",
+   "black",
+   []
+  ],
+  [
+   "rl_Q1:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "esp:26",
+   "rg_Q2:1",
+   "green",
+   []
+  ],
+  [
+   "rg_Q2:2",
+   "rpd_Q2:1",
+   "green",
+   []
+  ],
+  [
+   "rpd_Q2:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "rg_Q2:2",
+   "Q2:IN",
+   "green",
+   []
+  ],
+  [
+   "Q2:VCC",
+   "esp:5V",
+   "red",
+   []
+  ],
+  [
+   "Q2:GND",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "Q2:COM",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "Q2:NO",
+   "load_Q2:A",
+   "green",
+   []
+  ],
+  [
+   "load_Q2:C",
+   "rl_Q2:1",
+   "black",
+   []
+  ],
+  [
+   "rl_Q2:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "esp:27",
+   "rg_Q3:1",
+   "green",
+   []
+  ],
+  [
+   "rg_Q3:2",
+   "rpd_Q3:1",
+   "green",
+   []
+  ],
+  [
+   "rpd_Q3:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "rg_Q3:2",
+   "Q3:IN",
+   "green",
+   []
+  ],
+  [
+   "Q3:VCC",
+   "esp:5V",
+   "red",
+   []
+  ],
+  [
+   "Q3:GND",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "Q3:COM",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "Q3:NO",
+   "load_Q3:A",
+   "green",
+   []
+  ],
+  [
+   "load_Q3:C",
+   "rl_Q3:1",
+   "black",
+   []
+  ],
+  [
+   "rl_Q3:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "esp:14",
+   "rg_Q4:1",
+   "blue",
+   []
+  ],
+  [
+   "rg_Q4:2",
+   "rpd_Q4:1",
+   "blue",
+   []
+  ],
+  [
+   "rpd_Q4:2",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "rg_Q4:2",
+   "Q4:IN",
+   "blue",
+   []
+  ],
+  [
+   "Q4:VCC",
+   "esp:5V",
+   "red",
+   []
+  ],
+  [
+   "Q4:GND",
+   "esp:GND.2",
+   "black",
+   []
+  ],
+  [
+   "Q4:COM",
+   "esp:3V3",
+   "red",
+   []
+  ],
+  [
+   "Q4:NO",
+   "load_Q4:A",
+   "blue",
+   []
+  ],
+  [
+   "load_Q4:C",
+   "rl_Q4:1",
+   "black",
+   []
+  ],
+  [
+   "rl_Q4:2",
+   "esp:GND.2",
+   "black",
+   []
+  ]
+ ],
+ "dependencies": {}
+}

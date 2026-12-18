@@ -1,0 +1,168 @@
+Enfriamiento AUTO del ambiental + seguir el exterior + nivel 99/45 mm
+=======================================================================
+Fecha: 28-11-2026 (America/Santiago)
+Este paquete es solo el firmware de AMBIENTAL y ACUÁTICO. El exterior no cambia.
+No incluye wifi_secrets.h ni claves. Deja el tuyo que ya tienes en cada sketch.
+El botón de la app no está en este zip: el texto para pegar en Cursor está en
+PROMPT_CURSOR_BOTON_EXTERIOR.md (no se tocó el repo del APK).
+
+1) ENFRIAMIENTO EN AUTO (nodo ambiental)
+----------------------------------------
+Consigna: 27 °C (SET TEMP, kTempSetDefaultC). El calefactor sigue al pronóstico
+como antes, con una salvedad (más abajo).
+
+En AUTO, si el interior está sobre la consigna y el exterior fresco está más
+frío, se encienden AMBOS ventiladores (FAN1 GPIO25 + FAN2 GPIO26) para acercar
+el interior al exterior. No puede bajar de la temperatura exterior.
+
+Regla (t_int = temperatura medida del SHT30, no el pronóstico t_hat):
+
+  Constantes en env_logic.h, marcadas [AJUSTAR con prueba manual de Pablo]:
+    kCoolOnAboveSetC  = 1.0 °C
+    kCoolOffAboveSetC = 0.5 °C
+    kCoolMinDeltaC    = 0.5 °C
+    kCoolStopDeltaC   = 0.2 °C
+
+  ENCIENDE si:
+    t_int >= set + 1.0 °C          (28.0 °C con set=27)
+    Y t_ext está fresca (< 3 min, ext.fresh)
+    Y t_ext < t_int - 0.5 °C
+
+  APAGA si:
+    t_int <= set + 0.5 °C          (27.5 °C con set=27)
+    O t_int - t_ext < 0.2 °C       (ya no se puede bajar más que el exterior)
+    O t_ext deja de estar fresca
+    O el sensor de interior no es válido
+
+  No enfría y calienta a la vez:
+    - Si el interior medido pide enfriar, el calefactor queda apagado.
+    - Además, el calefactor no enciende si t_int ya está en o sobre la consigna.
+      El pronóstico (t_hat) suele quedar varios °C bajo t_int aunque el recinto
+      esté caliente; sin este recorte el calefactor pelearía con los ventiladores
+      apenas se apagara el enfriamiento (por ejemplo a 27.4 °C).
+    - Bajo la consigna, el calefactor sigue al pronóstico como siempre
+      (on si t_hat < set-0.3, off si t_hat >= set).
+
+  Lo que no cambia:
+    - CO2 > 1000 ppm en AUTO sigue forzando ambos ventiladores (con o sin cool).
+    - MANUAL: solo órdenes FAN/HEAT. Sin enfriamiento automático ni CO2.
+    - Modo por nodo y NVS: iguales.
+    - PWM del PTC (70 % de cada 10 s) y enclavamiento HEAT con FAN1: iguales.
+
+  Campo "cool" (bool) en el STATUS HTTP completo (/api/state y comando STATUS).
+  NO va en el anuncio ESP-NOW PTA1: el JSON de PTA1 ya ocupa 240 B en el peor
+  caso, y añadir "cool" lo dejaría en 249 B (el acuático dejaría de recibir
+  el estado justo cuando los sensores fallan). Por eso "cool" tampoco aparece
+  en el objeto amb de /api/state del acuático (ese JSON sale de PTA1+PTF1).
+  El monitor serie del ambiental imprime cool=0/1 en cada tick.
+
+1.b) SEGUIR EL EXTERIOR (TRACK EXT) — botón «Acercar al exterior»
+-----------------------------------------------------------------
+Comando: TRACK EXT 1  (activar)  /  TRACK EXT 0  (desactivar).
+
+  Entra por las mismas vías que SET TEMP:
+    - serie del ambiental
+    - http://192.168.4.2/api/cmd del ambiental
+    - http://192.168.1.93/api/amb/cmd (o pt-acuatico.local) vía el acuático
+  Listas blancas actualizadas: prefijo "TRACK " en el ambiental (net_link.h) y
+  en amb_cmd_allowed del acuático. En la red de casa, sin token, lan_cmd_ok
+  acepta TRACK EXT 0 y TRACK EXT 1 (igual que SET TEMP).
+
+  Con el modo activo y el ambiental en AUTO, y t_ext fresca (< 3 min):
+    no calienta; FAN1+FAN2 bajan mientras t_int - t_ext >= 0.5 °C al arrancar
+    y se mantienen hasta que t_int - t_ext < 0.2 °C (kCoolStopDeltaC, con
+    histéresis kCoolMinDeltaC). Si t_ext deja de estar fresca, apaga los
+    ventiladores de enfriamiento y sigue sin calentar. En MANUAL el flag
+    puede quedar activo, pero no mueve actuadores. CO2 > 1000 ppm sigue
+    forzando ambos ventiladores. SET TEMP <c> numérico apaga el modo.
+    Se guarda en NVS (clave "track_ext" del namespace "env") y se restaura
+    al encender. La consigna numérica set_c no se borra.
+
+  Exposición del flag "track_ext" (0/1):
+    - STATUS HTTP del ambiental (/api/state y comando STATUS): sí.
+    - Anuncio PTA1 (240 B): no (se recorta, como "cool").
+    - Anuncio corto PTF1: sí, junto a t_ext_prev_c y t_ext_hat_c.
+    - /api/state del ACUÁTICO, objeto "amb": SÍ. El acuático mezcla el
+      PTF1 sobre el último PTA1, igual que ya hacía con el pronóstico.
+      Tras ~1 s con enlace, amb.track_ext vale 0 o 1. Si el campo aún no
+      llegó, no está en el JSON (tratarlo como 0). "cool" no se mezcla.
+
+  La app debe usar:
+    POST http://192.168.1.93/api/amb/cmd?c=TRACK%20EXT%201
+    y leer GET http://192.168.1.93/api/state → amb.track_ext
+  Texto listo para Cursor: PROMPT_CURSOR_BOTON_EXTERIOR.md
+
+2) NIVEL DEL ESTANQUE (nodo acuático)
+-------------------------------------
+Medido por Pablo: 99 mm = vacío (0 %), 45 mm = lleno (100 %).
+
+  Antes:  vacío 130 mm, lleno 50 mm
+          % (si se calcula) = 100 * (130 - d) / 80, recortado a 0–100
+  Ahora:  vacío  99 mm, lleno 45 mm
+          % = 100 * (99 - d) / 54, recortado a 0–100
+          (level_percent() en aqua_logic.h; en STATUS sale "level_pct")
+
+  Ejemplos: 99 mm → 0 %, 72 mm → 50 %, 45 mm → 100 %.
+            Más de 99 mm se recorta a 0 %; menos de 45 mm, a 100 %.
+
+  Umbrales (todos estaban en mm, no en %; al ser los extremos, se actualizan
+  con las constantes. SET LEVEL / SET DRAIN no se guardan en NVS, así que al
+  flashear y reiniciar quedan estos defaults):
+
+    Constante / default     Antes      Ahora
+    kLevelEmptyMm           130 mm     99 mm   (0 %, banda "vacio")
+    kLevelFullMm             50 mm     45 mm   (100 %, banda "lleno")
+    fill_above_mm_ (default) 130 mm     99 mm   (empieza a llenar / cota)
+    fill_below_mm_ (default)  50 mm     45 mm   (deja de llenar)
+    drain_empty_mm_ (default)130 mm     99 mm   (deja de vaciar)
+    kBlindMm                  30 mm     30 mm   (zona ciega del A02YYUW, igual)
+    kLevelTimeoutMs           2000 ms   2000 ms (sin trama, AUTO apaga bombas)
+
+  El serie del acuático imprime el % junto a la distancia, y al arrancar una
+  línea con 99 mm / 45 mm.
+
+3) CÓMO SUBIRLO
+---------------
+Solo flashea AMBIENTAL y ACUÁTICO. El exterior no se toca.
+
+En el PC, en la carpeta de cada sketch de Arduino (donde ya está tu
+wifi_secrets.h):
+
+  Ambiental: copia encima PT_Ambiental.ino, env_logic.h, env_logic.cpp y
+             net_link.h. El resto (types, pins, forecast_weights, env_hal,
+             wifi_secrets.h) puede quedarse.
+
+  Acuático:  copia encima PT_Acuatico.ino, aqua_logic.h, aqua_logic.cpp,
+             amb_link.h, amb_link.cpp y net_link.h (estos tres últimos son
+             para reenviar TRACK EXT y mezclar track_ext en /api/state).
+             No reemplaces wifi_secrets.h. dashboard_gz.h y el resto pueden
+             quedarse.
+
+Compila y sube cada uno a su ESP32 (placa "ESP32 Dev Module" o la que ya
+usas). La primera vez mira el serie:
+
+  Ambiental: las líneas de enfriamiento AUTO y de "track ext AUTO: TRACK EXT 1..."
+  Acuático:  la línea "nivel: 99 mm = vacio 0 %; 45 mm = lleno 100 %..."
+
+Si algo no cuadra, los originales están en respaldo_originales/.
+
+4) COMPILACIÓN EN EL BANCO (28-11-2026)
+---------------------------------------
+  arduino-cli 1.3.1, core esp32:esp32 4.0.0, fqbn esp32:esp32:esp32.
+  Tests host g++: test_env_logic_cool 73 ok; test_aqua_level 21 ok;
+  test_amb_track_ext 17 ok (mezcla de track_ext en amb).
+  Ambiental: 501 725 B (38 %), RAM 34 536 B (10 %).
+             (enfriamiento solo: 501 105 B; modo por nodo 27-11: 500 625 B)
+  Acuático:  1 222 629 B (93 %), RAM 55 864 B (17 %).
+             (nivel 99/45: 1 222 513 B; modo por nodo 27-11: 1 222 197 B)
+  Detalle en compilacion/compile.log. No se probó en placa.
+
+CONTENIDO
+  LEEME.txt
+  PROMPT_CURSOR_BOTON_EXTERIOR.md   texto para pegar en Cursor (app)
+  PT_Ambiental/          sketch completo sin wifi_secrets.h
+  PT_Acuatico/           sketch completo sin wifi_secrets.h
+  respaldo_originales/   sketches antes del enfriamiento/nivel (sin claves)
+  tests/                 tests host de la lógica
+  compilacion/compile.log
+No hay wifi_secrets.h ni claves en este paquete.

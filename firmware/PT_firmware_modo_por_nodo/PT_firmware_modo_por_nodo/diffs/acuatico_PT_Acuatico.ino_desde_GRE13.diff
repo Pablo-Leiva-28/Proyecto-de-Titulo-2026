@@ -1,0 +1,85 @@
+--- a/PT_Acuatico/PT_Acuatico.ino
++++ b/PT_Acuatico/PT_Acuatico.ino
+@@ -1,12 +1,18 @@
+ /* Nodo acuático de banco, copia con publicación.
+    Lecturas del sketch que ya mide (DS18 por scratchpad, turbidez ADC, A02YYUW).
+    WIFI_AP_STA: SoftAP PT-ACUATICO en 192.168.4.1, un solo arranque, antes de la STA.
+-   STA: un solo WiFi.begin (la alterna si el barrido la ve o si el barrido falla; si no, la de casa). Sin disconnect y sin segundo begin.
++   STA: la alterna si el barrido la ve (o si el barrido falla); si no, la de casa. Sin bloquear el arranque;
++   si no asocia o se cae, se reintenta sola (ver net_link.h). Nunca se corta una STA asociada.
++   Con la red de casa: http://pt-acuatico.local/api/state o la IP que imprime el serie.
+    Cada pocos segundos publica el JSON de /api/state en PT_INGEST_URL.
+    Las claves están solo en wifi_secrets.h.
+    GPIO14 es el humidificador de 12 V. Arranca apagado (HUMIDEN 0 en NVS).
+    Automático: con HUMIDEN 1, HIGH solo si la humedad válida del ambiental está bajo hum_set (default 40 %).
+    Manual: GPIO14 sigue directo a HUMID 0/1.
++   MODO POR NODO (27-11-2026): el AUTO/MANUAL de este nodo solo manda bombas (GPIO25/26/27) y
++   humidificador (GPIO14). Se guarda en NVS ("aqua"/"modo") y se restaura al encender; sin dato,
++   MANUAL como siempre. PT_ACU_MODO_NVS 0 vuelve a arrancar siempre en MANUAL.
++   El modo del ambiental es aparte (ver net_link.h). Texto de antes, válido solo con PT_MODO_GLOBAL 1:
+    MODO GLOBAL: este nodo manda el modo. AUTO 0/1 (por /api/cmd o /api/amb/cmd) vale para los dos
+    nodos y se reenvía al ambiental; cada ~1 s se corrige si el ambiental quedó distinto.
+    La consigna y el modo manual entran desde la app en la red de casa.
+@@ -139,6 +145,41 @@
+     esp_task_wdt_add(nullptr);
+ }
+ 
++#ifndef PT_ACU_MODO_NVS
++#define PT_ACU_MODO_NVS 1
++#endif
++int g_modo_saved = -1;
++
++/* Modo propio desde NVS. 1 = AUTO; 0 o sin dato = MANUAL (el default de siempre). */
++void persist_mode_load() {
++#if PT_ACU_MODO_NVS
++    int m = -1;
++    if (g_prefs.begin("aqua", true)) {
++        m = g_prefs.getChar("modo", -1);
++        g_prefs.end();
++    }
++    if (m == 1) { char r[32]; CtlLock l; g_ctl.on_line("AUTO 1", r, sizeof r); }
++    g_modo_saved = m;
++    Serial.printf("nvs: modo acuatico=%s\n", m == 1 ? "AUTO" : (m == 0 ? "MANUAL" : "sin dato -> MANUAL"));
++#else
++    Serial.println("nvs: modo acuatico no se restaura (PT_ACU_MODO_NVS 0) -> MANUAL");
++#endif
++}
++
++void persist_mode_if_changed() {
++#if PT_ACU_MODO_NVS
++    bool a = false;
++    { CtlLock l; a = g_ctl.auto_on(); }
++    const int m = a ? 1 : 0;
++    if (m == g_modo_saved) return;
++    if (!g_prefs.begin("aqua", false)) return;
++    g_prefs.putChar("modo", static_cast<int8_t>(m));
++    g_prefs.end();
++    g_modo_saved = m;
++    Serial.printf("nvs: modo acuatico guardado %s\n", m ? "AUTO" : "MANUAL");
++#endif
++}
++
+ void persist_humid_load() {
+     bool on = false;
+     if (g_prefs.begin("aqua", true)) {
+@@ -203,10 +244,11 @@
+     Serial.println("bombas: una a la vez; manual enciende sin distancia; automatico no");
+     g_ctl_mx = xSemaphoreCreateMutex();
+     persist_humid_load();
++    persist_mode_load();
+     wdt_begin();
+     net::begin([](const char *line, char *r, size_t n) { CtlLock l; g_ctl.on_line(line, r, n); },
+                [](char *b, size_t n) { CtlLock l; g_ctl.status_json(b, n); });
+-    Serial.println("red: WIFI_AP_STA anfitrion PT-ACUATICO 192.168.4.1 · un solo WiFi.begin · SoftAP antes de la STA · lecturas del ambiental por ESP-NOW");
++    Serial.println("red: WIFI_AP_STA anfitrion PT-ACUATICO 192.168.4.1 · red de casa con reintento · modo por nodo (/api/modo) · lecturas del ambiental por ESP-NOW");
+     g_tick_ms = millis();
+ }
+ 
+@@ -238,6 +280,7 @@
+     }
+     Outputs o;
+     { CtlLock l; o = g_ctl.step(in); apply(g_hal, o); }
++    persist_mode_if_changed();
+     Serial.printf("modo=%s temp=%s%.2f C  turb_adc=%d  dist=%s%d mm  run=%s p=%d%d%d v=%d\n",
+                   g_ctl.auto_on() ? "AUTO" : "MANUAL",
+                   g_temp_ok ? "" : "sin ", g_temp_ok ? g_tc : -127.0f,

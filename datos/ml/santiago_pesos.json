@@ -1,0 +1,22 @@
+{
+  "fuente": "open-meteo-archive",
+  "lat": -33.45,
+  "lon": -70.67,
+  "inicio": "2025-11-16",
+  "fin": "2026-11-21",
+  "archivo": "santiago_horario.json",
+  "n_horas_validas": 8904,
+  "n_pares": 8902,
+  "n_train": 7121,
+  "modelo": "t_siguiente = w0 + w1*t_reciente + w2*t_anterior",
+  "w0": 0.54749089986434,
+  "w1_reciente": 1.7830557500659294,
+  "w2_anterior": -0.8160239875015455,
+  "test": {
+    "n": 1781,
+    "rmse_c": 0.7267576206817526,
+    "mae_c": 0.5199352885244675,
+    "rmse_persistencia_c": 1.1195471130547567,
+    "mae_persistencia_c": 0.8759124087591245
+  }
+}
