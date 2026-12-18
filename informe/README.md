@@ -1,12 +1,14 @@
 # Informe final
 
-Versión vigente: **v25** (18 de diciembre de 2026).
+Versión vigente: **v26** (18 de diciembre de 2026).
 
-- Word: [Revision-final-20261218_v25.docx](Revision-final-20261218_v25.docx)
-- PDF: [Revision-final-20261218_v25.pdf](Revision-final-20261218_v25.pdf)
+- Word: [Revision-final-20261218_v26.docx](Revision-final-20261218_v26.docx)
+- PDF: [Revision-final-20261218_v26.pdf](Revision-final-20261218_v26.pdf)
 
 Versiones anteriores que se conservan:
 
+- v25 Word: [Revision-final-20261218_v25.docx](Revision-final-20261218_v25.docx)
+- v25 PDF: [Revision-final-20261218_v25.pdf](Revision-final-20261218_v25.pdf)
 - v23 Word: [Revision-final-20261218_v23.docx](Revision-final-20261218_v23.docx)
 - v23 PDF: [Revision-final-20261218_v23.pdf](Revision-final-20261218_v23.pdf)
 - v22 Word: [Revision-final-20261218_v22.docx](Revision-final-20261218_v22.docx)
