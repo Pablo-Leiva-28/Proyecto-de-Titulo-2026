@@ -24,7 +24,7 @@ pcb/cadcam/        exportaciones CADCAM finales
 hardware/          BOM, cálculos, esquemáticos IEC, guías y notas de prueba
 simulacion/        Wokwi/PlatformIO, modelos Simulink y lazo de control
 docs/              contexto, pinout, decisiones técnicas y figuras
-informe/           informe final v22 (Word y PDF)
+informe/           informe final v23 (Word y PDF); v22 se conserva
 ```
 
 ## Secretos
@@ -103,4 +103,4 @@ Los `.pdsprj` de `pcb/proteus/` se abren con Proteus. Las hojas PDF A/B/C y las 
 
 ## Informe
 
-El informe final v22 está en `informe/Revision-final-20261218_v22.docx` y `informe/Revision-final-20261218_v22.pdf`.
+El informe vigente es el v23: `informe/Revision-final-20261218_v23.docx` y `informe/Revision-final-20261218_v23.pdf`. El v22 sigue en la misma carpeta.
