@@ -1,11 +1,11 @@
 # Informe final
 
-Versión vigente: **Informe final Pablo Leiva** (18 de diciembre de 2026). Incluye el enlace del repositorio en el anexo, los índices corregidos y el PDF regenerado desde ese Word.
+Versión vigente: **Informe final Pablo Leiva** (18 de diciembre de 2026). Incluye la revisión de tono, el enlace del repositorio en el anexo, los índices corregidos y el PDF regenerado desde ese Word.
 
 - Word: [Informe final Pablo Leiva.docx](Informe%20final%20Pablo%20Leiva.docx)
 - PDF: [Informe final Pablo Leiva.pdf](Informe%20final%20Pablo%20Leiva.pdf)
 
-El Word se actualizó el 18-12-2026 a las 23:31 (hora de Chile). El PDF se exportó de ese Word a las 23:31.
+El Word se actualizó el 18-12-2026 a las 23:38 (hora de Chile). El PDF se exportó de ese Word a las 23:38.
 
 Versiones anteriores que se conservan:
 
